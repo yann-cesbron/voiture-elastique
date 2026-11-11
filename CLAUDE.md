@@ -6,7 +6,13 @@ L'utilisateur parle français : répondre et commenter le code en français.
 
 ## Matériel
 - Carte : Wemos D1 mini 4 Mo (`board = d1_mini` ; NodeMCU → `nodemcuv2`), puce USB CH340 (COM23 sur le PC).
-- Capteur Hall (A3144) : OUT sur **D5 / GPIO14**, pull-up interne, interruption FALLING, 1 impulsion / tour.
+- Capteur Hall roue (A3144) : OUT sur **D5 / GPIO14**, pull-up interne, interruption FALLING, 1 impulsion / tour.
+- 2e capteur Hall identique « remontage » : OUT sur **D6 / GPIO12** (`HALL2_PIN`, `hall2ISR`). Incrémente
+  **uniquement la Charge, seulement en mode CHARGE** ; s'additionne au capteur roue (choix utilisateur).
+  `COEF_REMONTAGE` (défaut 1.0) = tours de roue par impulsion, fraction cumulée dans `remontageReste`.
+  Aucune modification de l'interface ni du protocole.
+- LED intégrée (D4 / GPIO2, active BAS) : flash non bloquant de `LED_FLASH_MS` (30 ms) à chaque changement
+  effectif de Charge ou Décharge (rien si Charge plafonnée à 1000 ou impulsion ignorée).
 
 ## Structure
 - `platformio.ini` — envs `usb` (esptool) et `ota` (espota, 192.168.4.1, auth `elastique`). LittleFS, ldscript 4m2m (2 Mo prog / 2 Mo FS).

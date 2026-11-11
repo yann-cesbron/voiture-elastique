@@ -172,8 +172,9 @@ $('saveNom').onclick = () => {
   if (!confirm(`Le réseau Wi-Fi va s'appeler « ${n} ».\nIl faudra vous y reconnecter (même mot de passe). Continuer ?`)) return;
   send({cmd:'cfg', nom:n}); flash($('saveNom'));
 };
-$('diam').onkeydown = e => e.key === 'Enter' && $('saveDiam').click();
-$('nom').onkeydown = e => e.key === 'Enter' && $('saveNom').click();
+// Bloc { } obligatoire : un handler onkeydown qui renvoie false annule la touche
+$('diam').onkeydown = e => { if (e.key === 'Enter') $('saveDiam').click(); };
+$('nom').onkeydown = e => { if (e.key === 'Enter') $('saveNom').click(); };
 
 connect();
 </script>

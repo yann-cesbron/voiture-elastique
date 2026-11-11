@@ -17,7 +17,11 @@
 #include <ArduinoJson.h>
 
 // ---------------- Réglages ----------------
-#define HALL_PIN        D5          // GPIO14 - capteur Hall (A3144, sortie collecteur ouvert -> pull-up interne)
+#define HALL_PIN        D5          // GPIO14 - capteur Hall roue (A3144, sortie collecteur ouvert -> pull-up interne)
+#define HALL2_PIN       D6          // GPIO12 - capteur Hall remontage (identique) : incrémente la Charge, en mode CHARGE uniquement
+const float    COEF_REMONTAGE = 1.0f;          // tours de roue équivalents à 1 impulsion du capteur de remontage
+#define LED_PIN         LED_BUILTIN // D4 / GPIO2 - LED bleue intégrée (active à l'état BAS)
+const uint32_t LED_FLASH_MS   = 30;            // durée du flash à chaque changement de Charge/Décharge
 const char*    AP_SSID        = "VoitureElastique";   // SSID/nom par défaut (ensuite = nom du véhicule)
 const char*    AP_PASS        = "elastique";   // 8 caractères min. ("" = réseau ouvert)
 const char*    OTA_PASS       = "elastique";
@@ -73,17 +77,32 @@ void IRAM_ATTR hallISR() {
   isrCount++;
 }
 
+// Capteur de remontage (D6) : simple comptage avec anti-rebond
+volatile uint32_t isr2Count = 0;
+volatile uint32_t isr2LastUs = 0;
+
+void IRAM_ATTR hall2ISR() {
+  uint32_t now = micros();
+  if (now - isr2LastUs < DEBOUNCE_US) return;
+  isr2LastUs = now;
+  isr2Count++;
+}
+
 enum Mode : uint8_t { MODE_CHARGE, MODE_DECHARGE };
 Mode     mode = MODE_CHARGE;
 uint32_t charge = 0, decharge = 0;
 uint32_t processedCount = 0;
+uint32_t processed2Count = 0;
+float    remontageReste = 0;   // fraction de tour non encore ajoutée (si COEF_REMONTAGE non entier)
 uint32_t lastPulseMs = 0;
 float    vitesseMs = 0, vitesseMaxMs = 0;
 
 void resetAll() {
   noInterrupts();
   processedCount = isrCount;
+  processed2Count = isr2Count;
   interrupts();
+  remontageReste = 0;
   charge = decharge = 0;
   vitesseMs = vitesseMaxMs = 0;
   mode = MODE_CHARGE;
@@ -93,7 +112,20 @@ void updateCounters() {
   noInterrupts();
   uint32_t count = isrCount;
   uint32_t period = isrPeriodUs;
+  uint32_t count2 = isr2Count;
   interrupts();
+
+  uint32_t chargeAvant = charge, dechargeAvant = decharge;   // pour le flash LED
+
+  // Capteur de remontage : ajoute à la Charge seulement en mode CHARGE (ignoré sinon)
+  uint32_t delta2 = count2 - processed2Count;
+  processed2Count = count2;
+  if (delta2 && mode == MODE_CHARGE) {
+    remontageReste += delta2 * COEF_REMONTAGE;
+    uint32_t tours = (uint32_t)remontageReste;
+    remontageReste -= tours;
+    charge = min<uint32_t>(charge + tours, CHARGE_MAX);
+  }
 
   uint32_t delta = count - processedCount;
   processedCount = count;
@@ -114,6 +146,18 @@ void updateCounters() {
     }
   }
   if (mode == MODE_CHARGE || nowMs - lastPulseMs > STOP_TIMEOUT_MS) vitesseMs = 0;
+
+  // Flash LED non bloquant à chaque incrément/décrément effectif d'un compteur
+  static uint32_t ledOnMs = 0;
+  static bool ledOn = false;
+  if (charge != chargeAvant || decharge != dechargeAvant) {
+    digitalWrite(LED_PIN, LOW);
+    ledOn = true;
+    ledOnMs = nowMs;
+  } else if (ledOn && nowMs - ledOnMs >= LED_FLASH_MS) {
+    digitalWrite(LED_PIN, HIGH);
+    ledOn = false;
+  }
 }
 
 // ---------------- Web ----------------
@@ -233,6 +277,10 @@ void setup() {
 
   pinMode(HALL_PIN, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(HALL_PIN), hallISR, FALLING);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, HIGH);                 // LED éteinte
+  pinMode(HALL2_PIN, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(HALL2_PIN), hall2ISR, FALLING);
 
   WiFi.persistent(false);                      // le SSID vient de notre EEPROM, pas de la config SDK
   WiFi.mode(WIFI_AP);

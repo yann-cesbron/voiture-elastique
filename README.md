@@ -5,9 +5,14 @@
 |---|---|
 | VCC | 3V3 |
 | GND | GND |
-| OUT | **D5 (GPIO14)** — pull-up interne activé |
+| OUT capteur roue | **D5 (GPIO14)** — pull-up interne activé |
+| OUT capteur remontage | **D6 (GPIO12)** — pull-up interne activé |
 
-Un aimant sur la roue → 1 impulsion par tour. (Pin modifiable : `HALL_PIN` dans `src/main.cpp`.)
+Les deux capteurs sont alimentés en parallèle (3V3 / GND).
+- Capteur **roue** (D5) : un aimant sur la roue → 1 impulsion par tour (pin : `HALL_PIN`).
+- Capteur **remontage** (D6) : 1 impulsion par tour de remontage (pin : `HALL2_PIN`). Il incrémente
+  uniquement la Charge, et seulement en mode CHARGE. 1 tour de remontage = `COEF_REMONTAGE` tours
+  de roue (1.0 par défaut, modifiable dans `src/main.cpp`).
 
 ## Premier flash (USB, PlatformIO)
 1. `pio run -e usb -t upload` — firmware
@@ -18,9 +23,11 @@ Un aimant sur la roue → 1 impulsion par tour. (Pin modifiable : `HALL_PIN` dan
   Le nom du réseau est le **nom du véhicule** configuré (par défaut `VoitureElastique`).
   Après changement du nom, le PA redémarre sous le nouveau nom : s'y reconnecter.
 - Réglage du **diamètre de roue** (mm, 100 par défaut) ; périmètre = π × diamètre.
-- Mode **CHARGE** : les tours comptés remontent le compteur Charge (max 1000).
+- Mode **CHARGE** : les tours comptés par les deux capteurs (roue + remontage) s'additionnent
+  dans le compteur Charge (max 1000).
 - Mode **DÉCHARGE** : les tours comptés incrémentent Décharge, la distance, la vitesse et la vitesse max.
 - **Restants** = |Charge − Décharge|.
+- La LED bleue de la carte clignote brièvement à chaque tour pris en compte (Charge ou Décharge).
 - Le capteur ne connaît pas le sens de rotation : c'est le sélecteur CHARGE/DÉCHARGE qui l'indique.
 
 ## Image
