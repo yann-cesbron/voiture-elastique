@@ -28,7 +28,8 @@ L'utilisateur parle français : répondre et commenter le code en français.
 - **SSID = nom du véhicule** configuré (défaut `VoitureElastique`). Changer le nom redémarre le PA
   1,5 s après (`apRenameRequested` → `startAP()`), le client doit se reconnecter. `WiFi.persistent(false)`.
 - Page : image en haut (1/4 écran) + nom ; cadre « Mesures » (Charge max 1000 avec barre, Décharge,
-  Restants = |Charge − Décharge|, vitesse km/h sur jauge + repère max, distance m, vitesse max) ;
+  Restants = |Charge − Décharge|, vitesse km/h sur jauge + repère max, distance m et vitesse max côte à côte,
+  graphe historique de vitesse en bas) ;
   cadre « Réglages » (reset avec confirmation, diamètre de roue, nom du véhicule).
 - Capteurs sans sens de rotation : sélecteur **CHARGE / DÉCHARGE** sur la page (le capteur roue compte
   Charge en mode CHARGE, Décharge en mode DÉCHARGE ; le capteur remontage D6 compte Charge en mode CHARGE).
@@ -39,9 +40,20 @@ L'utilisateur parle français : répondre et commenter le code en français.
   Les compteurs ne sont pas sauvegardés. **Changer la struct ⇒ incrémenter `CFG_MAGIC`.**
 
 ## Protocole WebSocket `/ws`
-- Serveur → page toutes les 150 ms : `{"t":"state","mode":"charge|decharge","charge","chargeMax","decharge","restants","vitesse","vitesseMax","distance"}`
-  (+ `"diametre","perimetre","nom"` à la connexion et après chaque commande).
-- Page → serveur : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`, `{"cmd":"cfg","diametre":<mm>,"nom":"..."}`.
+- Serveur → page toutes les 150 ms : `{"t":"state","mode":"charge|decharge","charge","chargeMax","decharge","restants","vitesse","vitesseMax","distance","hn"}`
+  (+ `"diametre","perimetre","nom"` à la connexion et après chaque commande). `hn` = nb de valeurs d'historique.
+- Page → serveur : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`, `{"cmd":"cfg","diametre":<mm>,"nom":"..."}`,
+  `{"cmd":"hist","from":<i>}` → réponse au seul client `{"t":"hist","from":i,"v":[...]}` (≤ `HIST_CHUNK` = 300 valeurs,
+  centièmes de km/h). La page redemande tant que `hn` > sa longueur locale (relance après 2 s) ; `hn` < longueur ⇒ reset.
+
+## Graphe historique de vitesse (2026-11-12)
+- Firmware : `hist[HIST_MAX=1500]` (uint16, 0,01 km/h), une valeur par tour de Décharge (indice = n° de tour − 1),
+  0 pour le 1er tour après un arrêt ; vidé par `resetAll()`. Non persistant.
+- Page : canvas en bas du cadre « Mesures » (jauge seule centrée, Distance + Vitesse max côte à côte en `.grid2`).
+  Axe X = tours restants (Charge à gauche → 0 → négatif) ; bleu `#2fd3ff` = élastique (tours ≤ Charge),
+  rose `#ff4d6d` = inertie (tours > Charge), pointillé à 0 tour restant. Axe Y auto par paliers de 5 km/h.
+- Test sans carte : Edge headless (`msedge --headless --screenshot`) sur une copie de la page avec un faux
+  `WebSocket` injecté (Node/Python absents). Sous ~500 px de large, la capture headless est tronquée (artefact).
 
 ## Commandes (pio n'est pas dans le PATH ; Python non plus)
 ```
@@ -85,9 +97,14 @@ Méthodes qui **échouent** sur ce PC :
   → champs non modifiables au clavier (corrigé avec un bloc `{ }`).
   Envoyés par curl `/update` (FS puis firmware), les deux ont répondu OK.
 
-## État au 2026-11-11 / à faire à la reprise
-- Vérifier sur la carte (après reconnexion au PA, Ctrl+F5) : champs modifiables au clavier, flash LED,
-  comptage Charge par le capteur D6. Non encore confirmé (PC déconnecté du PA après le dernier redémarrage).
-- Capteur D6 pas encore câblé / testé physiquement à notre connaissance.
+- 2026-11-12 : validé sur la carte par l'utilisateur (« tout est ok ») : champs modifiables au clavier,
+  flash LED, comptage Charge par le capteur D6. Page servie identique à `data/index.html` (hash vérifié).
+
+- 2026-11-12 : ajout du graphe historique de vitesse (voir section dédiée). Envoyé par curl (FS puis firmware,
+  les deux OK) ; PC déconnecté du PA après le 2e redémarrage. Validé sur la carte par l'utilisateur (« tout est ok ») :
+  tracé pendant la décharge, couleur inertie, remise à zéro qui vide le graphe.
+
+## État au 2026-11-12
+- Version stable avec graphe de vitesse, tout validé. Rien en attente.
 - Pistes évoquées non retenues pour l'instant : bascule auto Charge/Décharge, 2e capteur pour le sens,
   sauvegarde des compteurs.

@@ -97,6 +97,13 @@ float    remontageReste = 0;   // fraction de tour non encore ajoutée (si COEF_
 uint32_t lastPulseMs = 0;
 float    vitesseMs = 0, vitesseMaxMs = 0;
 
+// Historique de vitesse : 1 valeur par tour de Décharge (centièmes de km/h).
+// Indice i = tour de décharge n° i+1. Au-delà de la Charge = inertie (couleur différente sur la page).
+const uint16_t HIST_MAX   = 1500;   // 1000 tours de charge max + marge d'inertie (3 ko de RAM)
+const uint16_t HIST_CHUNK = 300;    // valeurs max par message WebSocket
+uint16_t hist[HIST_MAX];
+uint16_t histLen = 0;
+
 void resetAll() {
   noInterrupts();
   processedCount = isrCount;
@@ -105,6 +112,7 @@ void resetAll() {
   remontageReste = 0;
   charge = decharge = 0;
   vitesseMs = vitesseMaxMs = 0;
+  histLen = 0;
   mode = MODE_CHARGE;
 }
 
@@ -137,12 +145,17 @@ void updateCounters() {
     if (mode == MODE_CHARGE) {
       charge = min<uint32_t>(charge + delta, CHARGE_MAX);
     } else {
+      uint32_t debut = decharge;
       decharge += delta;
       // La 1re impulsion après un arrêt n'a pas de période fiable
       if (!wasStopped && period > 0) {
         vitesseMs = (perimetreMm() / 1000.0f) / (period / 1e6f);
         if (vitesseMs > vitesseMaxMs) vitesseMaxMs = vitesseMs;
       }
+      // Historique : vitesse de ce(s) tour(s) (0 pour le 1er tour après un arrêt)
+      uint16_t v = wasStopped ? 0 : (uint16_t)min(vitesseMs * 360.0f, 65535.0f);   // m/s -> 0,01 km/h
+      for (uint32_t i = debut; i < decharge && i < HIST_MAX; i++) hist[i] = v;
+      histLen = min<uint32_t>(decharge, HIST_MAX);
     }
   }
   if (mode == MODE_CHARGE || nowMs - lastPulseMs > STOP_TIMEOUT_MS) vitesseMs = 0;
@@ -184,6 +197,7 @@ String buildState(bool withCfg) {
   d["vitesse"] = vitesseMs * 3.6f;                                  // km/h
   d["vitesseMax"] = vitesseMaxMs * 3.6f;                            // km/h
   d["distance"] = decharge * perimetreMm() / 1000.0f;               // m
+  d["hn"] = histLen;                                                // nb de valeurs d'historique
   if (withCfg) {
     d["diametre"] = cfg.diametreMm;
     d["perimetre"] = perimetreMm();
@@ -198,6 +212,25 @@ void handleWsMessage(AsyncWebSocketClient* client, const char* data, size_t len)
   JsonDocument d;
   if (deserializeJson(d, data, len)) return;
   const char* cmd = d["cmd"] | "";
+
+  if (!strcmp(cmd, "hist")) {
+    // Envoi d'un morceau d'historique à ce client seulement (construit à la main : pas de gros JsonDocument)
+    uint32_t from = d["from"] | 0;
+    uint32_t to = min<uint32_t>(histLen, from + HIST_CHUNK);
+    if (from > to) from = to;
+    String s;
+    s.reserve(40 + (to - from) * 6);
+    s = F("{\"t\":\"hist\",\"from\":");
+    s += from;
+    s += F(",\"v\":[");
+    for (uint32_t i = from; i < to; i++) {
+      if (i > from) s += ',';
+      s += hist[i];
+    }
+    s += F("]}");
+    client->text(s);
+    return;
+  }
 
   if (!strcmp(cmd, "reset")) {
     resetAll();

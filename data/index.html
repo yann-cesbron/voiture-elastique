@@ -37,13 +37,19 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 32px;display:grid;gap:16px}
 .bar{height:8px;border-radius:9px;background:#ffffff14;margin:14px 0 4px;overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .2s}
 .barlbl{display:flex;justify-content:space-between;font-size:.7rem;color:var(--mut)}
-.speed{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;margin-top:14px}
+.speed{display:grid;gap:10px;margin-top:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .gauge{position:relative;display:grid;place-items:center}
 .gauge svg{width:100%;max-width:240px}
 .gauge .g-val{position:absolute;top:52%;transform:translateY(-50%);text-align:center}
 .gauge .g-val b{font-size:clamp(2rem,9vw,3rem);font-weight:900;font-variant-numeric:tabular-nums}
 .gauge .g-val span{display:block;font-size:.75rem;color:var(--mut)}
-.side{display:grid;gap:10px}
+.chart{margin-top:16px;position:relative}
+.chart h3{font-size:.72rem;color:var(--mut);text-transform:uppercase;letter-spacing:1px;font-weight:600;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.legend{display:flex;gap:12px;text-transform:none;letter-spacing:0}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.chart canvas{display:block;width:100%;height:210px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px}
+.chart .vide{position:absolute;left:0;right:0;top:55%;text-align:center;font-size:.8rem;color:var(--mut);pointer-events:none}
 .mode{display:flex;background:#ffffff0d;border-radius:99px;padding:3px;border:1px solid var(--line)}
 .mode button{border:0;background:none;color:var(--mut);padding:6px 12px;border-radius:99px;font-weight:700;font-size:.72rem;letter-spacing:1px;cursor:pointer}
 .mode button.sel{background:linear-gradient(90deg,var(--a1),var(--a2));color:#1b1200}
@@ -58,7 +64,7 @@ input:focus{outline:2px solid var(--b1);border-color:transparent}
 .btn.saved{filter:hue-rotate(90deg)}
 .foot{text-align:center;font-size:.72rem;color:var(--mut)}
 .foot a{color:var(--mut)}
-@media(max-width:420px){.speed{grid-template-columns:1fr}.grid3 .tile{padding:10px 6px}}
+@media(max-width:420px){.grid3 .tile,.grid2 .tile{padding:10px 6px}}
 </style>
 </head>
 <body>
@@ -94,10 +100,18 @@ input:focus{outline:2px solid var(--b1);border-color:transparent}
         </svg>
         <div class="g-val"><b id="vitesse">0.0</b><span>km/h</span></div>
       </div>
-      <div class="side">
+      <div class="grid2">
         <div class="tile"><div class="lbl">Distance</div><div class="val" id="distance">0.00</div><div class="unit">mètres</div></div>
         <div class="tile"><div class="lbl">Vitesse max</div><div class="val" id="vmax">0.0</div><div class="unit">km/h</div></div>
       </div>
+    </div>
+
+    <div class="chart">
+      <h3><span>Vitesse pendant la décharge</span>
+        <span class="legend"><span><i style="background:#2fd3ff"></i>Élastique</span><span><i style="background:#ff4d6d"></i>Inertie</span></span>
+      </h3>
+      <canvas id="hist"></canvas>
+      <div class="vide" id="histVide">Passez en DÉCHARGE et lâchez la voiture</div>
     </div>
   </section>
 
@@ -121,10 +135,102 @@ let ws, gaugeMax = 10, cfgLoaded = false;
 
 function connect(){
   ws = new WebSocket(`ws://${location.hostname || '192.168.4.1'}/ws`);
-  ws.onopen = () => { $('status').classList.add('on'); $('statusTxt').textContent = 'Connecté'; };
+  ws.onopen = () => { $('status').classList.add('on'); $('statusTxt').textContent = 'Connecté'; hist = []; histReq = 0; drawHist(); };
   ws.onclose = () => { $('status').classList.remove('on'); $('statusTxt').textContent = 'Hors ligne'; setTimeout(connect, 1500); };
-  ws.onmessage = e => { try { render(JSON.parse(e.data)); } catch(_){} };
+  ws.onmessage = e => {
+    try {
+      const m = JSON.parse(e.data);
+      if (m.t === 'hist') recvHist(m); else render(m);
+    } catch(_){}
+  };
 }
+
+// ---------- Historique de vitesse (1 valeur par tour de décharge, stocké dans la carte) ----------
+// La carte annonce le nombre de valeurs ("hn") ; la page demande ce qui lui manque par morceaux.
+let hist = [], histReq = 0, chargeG = 0;
+const COL_ELAST = '#2fd3ff', COL_INERT = '#ff4d6d';
+
+function syncHist(s){
+  let redraw = false;
+  if (s.charge !== chargeG){ chargeG = s.charge; redraw = true; }
+  if (s.hn < hist.length){ hist = []; redraw = true; }            // remise à zéro
+  if (s.hn > hist.length && Date.now() - histReq > 2000){          // relance si réponse perdue
+    histReq = Date.now(); send({cmd:'hist', from:hist.length});
+  }
+  if (redraw) drawHist();
+}
+function recvHist(m){
+  if (m.from === hist.length) for (const v of m.v) hist.push(v / 100);   // centièmes de km/h -> km/h
+  histReq = 0;
+  drawHist();
+}
+// Pas "rond" (1, 2, 5 × 10^k) pour avoir environ n graduations
+function pasRond(etendue, n){
+  const brut = etendue / n, p = Math.pow(10, Math.floor(Math.log10(brut)));
+  return [1, 2, 5, 10].map(k => k * p).find(k => k >= brut);
+}
+
+function drawHist(){
+  const cv = $('hist'), W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const n = hist.length;
+  $('histVide').hidden = n > 0;
+
+  const L = 34, R = 10, T = 22, B = 24, w = W - L - R, h = H - T - B;
+  const nx = Math.max(chargeG, n, 10);                       // axe X en tours de décharge : 0 .. nx
+  const ymax = Math.max(5, Math.ceil(Math.max(0, ...hist) / 5) * 5);
+  const X = d => L + w * d / nx, Y = v => T + h * (1 - v / ymax);
+
+  c.font = '11px system-ui,sans-serif';
+  c.lineWidth = 1;
+  // Graduations Y (km/h)
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let i = 0; i <= 5; i++){
+    const v = ymax * i / 5, y = Y(v);
+    c.strokeStyle = '#ffffff14'; c.beginPath(); c.moveTo(L, y); c.lineTo(W - R, y); c.stroke();
+    c.fillStyle = '#8a94b4'; c.fillText(v, L - 6, y);
+  }
+  // Graduations X : tours restants (Charge à gauche → 0 → négatif = inertie)
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  const pas = pasRond(nx, 5);
+  for (let r = Math.floor(chargeG / pas) * pas; r >= chargeG - nx; r -= pas){
+    const x = X(chargeG - r);
+    c.strokeStyle = '#ffffff0d'; c.beginPath(); c.moveTo(x, T); c.lineTo(x, T + h); c.stroke();
+    c.fillStyle = '#8a94b4'; c.fillText(r, x, T + h + 6);
+  }
+  // Unités des axes, en haut du graphe
+  c.textBaseline = 'top'; c.fillStyle = '#8a94b4';
+  c.textAlign = 'left'; c.fillText('km/h', 4, 3);
+  c.textAlign = 'right'; c.fillText('tours restants', W - R, 3);
+  // Repère "0 tour restant" (fin de l'élastique)
+  if (chargeG > 0 && chargeG < nx){
+    const x = X(chargeG);
+    c.setLineDash([4, 4]); c.strokeStyle = '#ff4d6d88';
+    c.beginPath(); c.moveTo(x, T); c.lineTo(x, T + h); c.stroke(); c.setLineDash([]);
+  }
+  if (!n) return;
+
+  // Courbe : point (tour n° i+1, vitesse). Partie élastique puis partie inertie, raccordées.
+  const k = Math.min(n, chargeG);                          // nb de tours "élastique"
+  const trace = (deb, fin, col) => {
+    if (fin <= deb) return;
+    c.beginPath();
+    c.moveTo(X(deb), deb === 0 ? Y(0) : Y(hist[deb - 1]));
+    for (let i = deb; i < fin; i++) c.lineTo(X(i + 1), Y(hist[i]));
+    c.lineTo(X(fin), Y(0)); c.lineTo(X(deb), Y(0)); c.closePath();
+    c.fillStyle = col + '22'; c.fill();
+    c.beginPath();
+    c.moveTo(X(deb), deb === 0 ? Y(0) : Y(hist[deb - 1]));
+    for (let i = deb; i < fin; i++) c.lineTo(X(i + 1), Y(hist[i]));
+    c.strokeStyle = col; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
+  };
+  trace(0, k, COL_ELAST);
+  trace(k, n, COL_INERT);
+}
+window.addEventListener('resize', drawHist);
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 
 function render(s){
@@ -149,6 +255,7 @@ function render(s){
   });
   $('tCharge').classList.toggle('active', !d);
   $('tDech').classList.toggle('active', d);
+  syncHist(s);
 
   if (s.nom !== undefined){
     $('nomTitre').textContent = s.nom; document.title = s.nom;
@@ -176,6 +283,7 @@ $('saveNom').onclick = () => {
 $('diam').onkeydown = e => { if (e.key === 'Enter') $('saveDiam').click(); };
 $('nom').onkeydown = e => { if (e.key === 'Enter') $('saveNom').click(); };
 
+drawHist();
 connect();
 </script>
 </body>

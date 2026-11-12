@@ -26,6 +26,8 @@ Les deux capteurs sont alimentés en parallèle (3V3 / GND).
 - Mode **CHARGE** : les tours comptés par les deux capteurs (roue + remontage) s'additionnent
   dans le compteur Charge (max 1000).
 - Mode **DÉCHARGE** : les tours comptés incrémentent Décharge, la distance, la vitesse et la vitesse max.
+  Le graphe en bas du cadre « Mesures » trace la vitesse à chaque tour, des tours restants = Charge jusqu'à 0
+  (en bleu, élastique), puis au-delà de 0 (en rose, la voiture roule sur son inertie). La remise à zéro l'efface.
 - **Restants** = |Charge − Décharge|.
 - La LED bleue de la carte clignote brièvement à chaque tour pris en compte (Charge ou Décharge).
 - Le capteur ne connaît pas le sens de rotation : c'est le sélecteur CHARGE/DÉCHARGE qui l'indique.
