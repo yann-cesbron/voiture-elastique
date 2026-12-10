@@ -15,6 +15,16 @@ L'utilisateur parle français : répondre et commenter le code en français.
 - LED intégrée (D4 / GPIO2, active BAS) : flash non bloquant de `LED_FLASH_MS` (30 ms) à chaque changement
   effectif de Charge ou Décharge (rien si Charge plafonnée à 1000 ou impulsion ignorée).
 
+- **Direction (2026-12-10, pas encore testée sur la carte)** : GY-511 en I2C (SDA **D2**, SCL **D1**, adresse mag 0x1E,
+  LSM303DLHC ou LSM303AGR auto-détecté, magnétomètre seul, voiture à plat) + servo SG90 sur **D7 / GPIO13**
+  (`Servo.h`, 500–2400 µs). Convention : cap croissant = virage à droite, braquage > 0 = droite.
+  CHARGE : servo centré. Passage en DÉCHARGE ⇒ `figerCap()` (cap visé = cap actuel), puis asservissement
+  proportionnel à 50 Hz : braquage = `GAIN_DIRECTION` × écart, limité à ± amplitude (réglée dans la page, EEPROM).
+  Boutons Gauche/Droite = cap visé ± `PAS_CAP_DEG` (5°), en DÉCHARGE seulement. Calibration magnétomètre 15 s
+  (min/max X,Y → offset + échelle, EEPROM) via bouton de la page. Constantes en tête de `main.cpp` :
+  `GAIN_DIRECTION`, `SERVO_CENTRE_DEG` (trim), `SERVO_SENS`, `BOUSSOLE_SENS`, `FILTRE_MAG`.
+  Choix utilisateur : seule l'amplitude est dans l'interface ; gain/trim/sens restent des constantes.
+
 ## Structure
 - `platformio.ini` — envs `usb` (esptool) et `ota` (espota, 192.168.4.1, auth `elastique`). LittleFS, ldscript 4m2m (2 Mo prog / 2 Mo FS).
   Libs : ESPAsyncTCP-esphome, ESPAsyncWebServer-esphome, ArduinoJson 7.
@@ -29,27 +39,33 @@ L'utilisateur parle français : répondre et commenter le code en français.
   1,5 s après (`apRenameRequested` → `startAP()`), le client doit se reconnecter. `WiFi.persistent(false)`.
 - Page : image en haut (1/4 écran) + nom ; cadre « Mesures » (Charge max 1000 avec barre, Décharge,
   Restants = |Charge − Décharge|, vitesse km/h sur jauge + repère max, distance m et vitesse max côte à côte,
-  graphe historique de vitesse en bas) ;
-  cadre « Réglages » (reset avec confirmation, diamètre de roue, nom du véhicule).
+  sans le graphe) ;
+  cadre « Direction » (rose cap en haut, cap, cap visé, braquage, boutons Gauche/Droite) ;
+  cadre graphe « Vitesse pendant la décharge » (sous Direction, demandé le 2026-12-10) ;
+  cadre « Réglages » (reset avec confirmation, diamètre + amplitude sur une ligne en 2 colonnes [bouton OK],
+  calibration boussole, nom). Mise en page resserrée (espacements réduits, jauge 200 px).
 - Capteurs sans sens de rotation : sélecteur **CHARGE / DÉCHARGE** sur la page (le capteur roue compte
   Charge en mode CHARGE, Décharge en mode DÉCHARGE ; le capteur remontage D6 compte Charge en mode CHARGE).
   Vitesse/distance calculées seulement en Décharge ; vitesse 0 après 1,5 s sans impulsion ;
   1re impulsion après arrêt ignorée pour la vitesse. Anti-rebond 3 ms.
 - Réglage **diamètre de roue en mm (défaut 100)** ; périmètre = π × diamètre (affiché à côté).
-- Persistant en EEPROM : diamètre + nom uniquement (struct `Config`, `CFG_MAGIC = 0xCA5E0002`).
+- Persistant en EEPROM : diamètre, nom, amplitude, calibration boussole (struct `Config`, `CFG_MAGIC = 0xCA5E0003` ;
+  une config v2 `0xCA5E0002` est migrée en gardant diamètre et nom).
   Les compteurs ne sont pas sauvegardés. **Changer la struct ⇒ incrémenter `CFG_MAGIC`.**
 
 ## Protocole WebSocket `/ws`
 - Serveur → page toutes les 150 ms : `{"t":"state","mode":"charge|decharge","charge","chargeMax","decharge","restants","vitesse","vitesseMax","distance","hn"}`
-  (+ `"diametre","perimetre","nom"` à la connexion et après chaque commande). `hn` = nb de valeurs d'historique.
-- Page → serveur : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`, `{"cmd":"cfg","diametre":<mm>,"nom":"..."}`,
+  + direction `"bous"` (0 absente, 1 non calibrée, 2 calibrée), `"cap"` (absent si pas de mesure), `"cible"`, `"braq"` (°), `"cal"` (s restantes)
+  (+ `"diametre","perimetre","nom","amplitude"` [+ `"calFin":0|1` une fois après calibration] à la connexion et après chaque commande). `hn` = nb de valeurs d'historique.
+- Page → serveur : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`, `{"cmd":"cfg","diametre":<mm>,"amplitude":<°>,"nom":"..."}`,
+  `{"cmd":"dir","v":-1|1}` (gauche/droite), `{"cmd":"calib"}`,
   `{"cmd":"hist","from":<i>}` → réponse au seul client `{"t":"hist","from":i,"v":[...]}` (≤ `HIST_CHUNK` = 300 valeurs,
   centièmes de km/h). La page redemande tant que `hn` > sa longueur locale (relance après 2 s) ; `hn` < longueur ⇒ reset.
 
 ## Graphe historique de vitesse (2026-11-12)
 - Firmware : `hist[HIST_MAX=1500]` (uint16, 0,01 km/h), une valeur par tour de Décharge (indice = n° de tour − 1),
   0 pour le 1er tour après un arrêt ; vidé par `resetAll()`. Non persistant.
-- Page : canvas en bas du cadre « Mesures » (jauge seule centrée, Distance + Vitesse max côte à côte en `.grid2`).
+- Page : canvas dans son propre cadre, sous « Direction » (jauge seule centrée, Distance + Vitesse max côte à côte en `.grid2`).
   Axe X = tours restants (Charge à gauche → 0 → négatif) ; bleu `#2fd3ff` = élastique (tours ≤ Charge),
   rose `#ff4d6d` = inertie (tours > Charge), pointillé à 0 tour restant. Axe Y auto par paliers de 5 km/h.
 - Test sans carte : Edge headless (`msedge --headless --screenshot`) sur une copie de la page avec un faux
@@ -104,7 +120,9 @@ Méthodes qui **échouent** sur ce PC :
   les deux OK) ; PC déconnecté du PA après le 2e redémarrage. Validé sur la carte par l'utilisateur (« tout est ok ») :
   tracé pendant la décharge, couleur inertie, remise à zéro qui vide le graphe.
 
-## État au 2026-11-12
-- Version stable avec graphe de vitesse, tout validé. Rien en attente.
+- 2026-12-10 : ajout direction GY-511 + servo SG90 (voir Matériel). Compilé, page testée en headless ; non flashé.
+
+## État au 2026-12-10
+- Direction à flasher (FS puis firmware) et à mettre en service (calibration, vérif. des sens `BOUSSOLE_SENS`/`SERVO_SENS`).
 - Pistes évoquées non retenues pour l'instant : bascule auto Charge/Décharge, 2e capteur pour le sens,
   sauvegarde des compteurs.

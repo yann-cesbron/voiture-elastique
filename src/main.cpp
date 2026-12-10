@@ -5,6 +5,7 @@
  *  - Page web dans LittleFS, données temps réel par WebSocket (/ws)
  *  - Diamètre de roue + nom du véhicule persistants en EEPROM (le nom = SSID du PA)
  *  - Mise à jour OTA : ArduinoOTA (PlatformIO / Arduino IDE) + page web /update.html
+ *  - Direction : boussole GY-511 (I2C) + servo SG90, maintien du cap figé au passage en DÉCHARGE
  */
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
@@ -15,6 +16,8 @@
 #include <ArduinoOTA.h>
 #include <Updater.h>
 #include <ArduinoJson.h>
+#include <Wire.h>
+#include <Servo.h>
 
 // ---------------- Réglages ----------------
 #define HALL_PIN        D5          // GPIO14 - capteur Hall roue (A3144, sortie collecteur ouvert -> pull-up interne)
@@ -30,37 +33,77 @@ const uint32_t DEBOUNCE_US    = 3000;          // anti-rebond (=> max ~330 tours
 const uint32_t STOP_TIMEOUT_MS = 1500;         // sans impulsion pendant ce délai => vitesse 0
 const uint32_t WS_PERIOD_MS   = 150;           // fréquence d'envoi vers la page
 
+// ---------------- Réglages direction (GY-511 + servo SG90) ----------------
+// GY-511 : VIN -> 3V3, GND, SDA -> D2 (GPIO4), SCL -> D1 (GPIO5). Monté À PLAT, loin des aimants et du servo.
+#define SERVO_PIN       D7          // GPIO13 - signal du servo de direction
+const float    AMPLITUDE_DEFAUT_DEG = 30.0f;   // débattement max du servo de chaque côté du centre (réglable dans la page)
+const float    AMPLITUDE_MAX_DEG    = 90.0f;
+const float    GAIN_DIRECTION       = 1.5f;    // réactivité : degrés de braquage par degré d'écart de cap
+const float    SERVO_CENTRE_DEG     = 90.0f;   // trim : position "tout droit" du servo (0..180)
+const int8_t   SERVO_SENS           = 1;       // -1 si le servo braque du mauvais côté
+const int8_t   BOUSSOLE_SENS        = 1;       // -1 si le cap affiché DIMINUE quand la voiture tourne à droite
+const float    PAS_CAP_DEG          = 5.0f;    // correction du cap cible par appui sur Gauche / Droite
+const uint16_t SERVO_US_MIN = 500, SERVO_US_MAX = 2400;   // impulsions du SG90 pour 0° et 180°
+const uint32_t DIR_PERIOD_MS        = 20;      // période de l'asservissement (50 Hz)
+const float    FILTRE_MAG           = 0.3f;    // lissage du magnétomètre (0..1, plus petit = plus lisse mais plus lent)
+const uint32_t CALIB_DUREE_MS       = 15000;   // durée de la calibration (tourner la voiture à plat sur 360°)
+
 // ---------------- Persistance EEPROM ----------------
 // Le nom du véhicule sert aussi de SSID au point d'accès (32 caractères max).
 struct Config {
   uint32_t magic;
   float    diametreMm;
   char     nom[32];
+  // --- ajouté en version 3 (direction) ---
+  float    amplitudeDeg;   // débattement max du servo (±)
+  float    magOff[2];      // calibration boussole : centre X, Y (fer dur)
+  float    magEch[2];      // calibration boussole : échelle X, Y (fer doux simplifié)
+  uint8_t  calOk;          // 1 = calibration valide enregistrée
 };
-const uint32_t CFG_MAGIC = 0xCA5E0002;
+const uint32_t CFG_MAGIC    = 0xCA5E0003;
+const uint32_t CFG_MAGIC_V2 = 0xCA5E0002;      // version précédente : diamètre + nom repris tels quels
 const float    DIAMETRE_DEFAUT_MM = 100.0f;
 Config cfg;
 
 inline float perimetreMm() { return PI * cfg.diametreMm; }
 inline bool  diametreValide(float d) { return d > 0 && d < 3000; }
+inline bool  amplitudeValide(float a) { return a >= 1 && a <= AMPLITUDE_MAX_DEG; }
 
-void loadConfig() {
-  EEPROM.begin(sizeof(Config));
-  EEPROM.get(0, cfg);
-  if (cfg.magic != CFG_MAGIC || !diametreValide(cfg.diametreMm)) {
-    cfg.magic = CFG_MAGIC;
-    cfg.diametreMm = DIAMETRE_DEFAUT_MM;
-    strlcpy(cfg.nom, AP_SSID, sizeof(cfg.nom));
-    EEPROM.put(0, cfg);
-    EEPROM.commit();
-  }
-  cfg.nom[sizeof(cfg.nom) - 1] = 0;
-  if (!cfg.nom[0]) strlcpy(cfg.nom, AP_SSID, sizeof(cfg.nom));
+void initCfgDirection() {
+  cfg.amplitudeDeg = AMPLITUDE_DEFAUT_DEG;
+  cfg.magOff[0] = cfg.magOff[1] = 0;
+  cfg.magEch[0] = cfg.magEch[1] = 1;
+  cfg.calOk = 0;
 }
 
 void saveConfig() {
   EEPROM.put(0, cfg);
   EEPROM.commit();
+}
+
+void loadConfig() {
+  EEPROM.begin(sizeof(Config));
+  EEPROM.get(0, cfg);
+  if (cfg.magic == CFG_MAGIC_V2 && diametreValide(cfg.diametreMm)) {
+    // Migration v2 -> v3 : on garde diamètre et nom, on ajoute les réglages de direction
+    cfg.magic = CFG_MAGIC;
+    initCfgDirection();
+    saveConfig();
+  } else if (cfg.magic != CFG_MAGIC || !diametreValide(cfg.diametreMm)) {
+    cfg.magic = CFG_MAGIC;
+    cfg.diametreMm = DIAMETRE_DEFAUT_MM;
+    strlcpy(cfg.nom, AP_SSID, sizeof(cfg.nom));
+    initCfgDirection();
+    saveConfig();
+  }
+  if (!amplitudeValide(cfg.amplitudeDeg)) cfg.amplitudeDeg = AMPLITUDE_DEFAUT_DEG;
+  if (cfg.calOk != 1 || !(cfg.magEch[0] > 0.2f && cfg.magEch[0] < 5) || !(cfg.magEch[1] > 0.2f && cfg.magEch[1] < 5)) {
+    cfg.magOff[0] = cfg.magOff[1] = 0;
+    cfg.magEch[0] = cfg.magEch[1] = 1;
+    cfg.calOk = 0;
+  }
+  cfg.nom[sizeof(cfg.nom) - 1] = 0;
+  if (!cfg.nom[0]) strlcpy(cfg.nom, AP_SSID, sizeof(cfg.nom));
 }
 
 // ---------------- Comptage ----------------
@@ -173,6 +216,142 @@ void updateCounters() {
   }
 }
 
+// ---------------- Direction : boussole GY-511 + servo ----------------
+// Seul le magnétomètre est utilisé (voiture à plat) : l'accéléromètre serait faussé par les accélérations.
+// Convention : le cap AUGMENTE quand la voiture tourne à droite ; braquage > 0 = roues à droite.
+enum Boussole : uint8_t { BOUS_ABSENTE, BOUS_DLHC, BOUS_AGR };   // GY-511 : LSM303DLHC (ou LSM303AGR)
+const uint8_t MAG_ADDR = 0x1E;
+Boussole bous = BOUS_ABSENTE;
+Servo    servo;
+float    capDeg = 0, capCibleDeg = 0, braquageDeg = 0;
+bool     capValide = false;
+float    mxF = 0, myF = 0;                // champ filtré
+bool     filtreInit = false;
+bool     calibEnCours = false;
+uint32_t calibFinMs = 0;
+float    calMin[2], calMax[2];
+int8_t   calFin = -1;                     // résultat de la dernière calibration à annoncer (1 ok, 0 échec)
+bool     diffuserCfg = false;             // demande d'envoi de l'état complet à la page
+
+bool i2cEcrire(uint8_t reg, uint8_t val) {
+  Wire.beginTransmission(MAG_ADDR);
+  Wire.write(reg);
+  Wire.write(val);
+  return Wire.endTransmission() == 0;
+}
+
+bool i2cLire(uint8_t reg, uint8_t* buf, uint8_t n) {
+  Wire.beginTransmission(MAG_ADDR);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(MAG_ADDR, n) != n) return false;
+  for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+
+void initBoussole() {
+  Wire.begin(D2, D1);                         // SDA, SCL
+  Wire.setClock(400000);
+  uint8_t id = 0;
+  if (i2cLire(0x0A, &id, 1) && id == 0x48) {           // LSM303DLHC : IRA_REG_M = 'H'
+    i2cEcrire(0x00, 0x18);                              // CRA_REG_M : 75 Hz
+    i2cEcrire(0x01, 0x60);                              // CRB_REG_M : ±2,5 gauss (marge pour les aimants proches)
+    i2cEcrire(0x02, 0x00);                              // MR_REG_M  : mesure continue
+    bous = BOUS_DLHC;
+  } else if (i2cLire(0x4F, &id, 1) && id == 0x40) {    // LSM303AGR : WHO_AM_I_M
+    i2cEcrire(0x60, 0x8C);                              // CFG_REG_A_M : compensation T°, 100 Hz, continu
+    i2cEcrire(0x62, 0x10);                              // CFG_REG_C_M : BDU
+    bous = BOUS_AGR;
+  }
+  Serial.printf("Boussole : %s\n", bous == BOUS_DLHC ? "LSM303DLHC" : bous == BOUS_AGR ? "LSM303AGR" : "ABSENTE");
+}
+
+// Lecture brute X, Y du magnétomètre (Z inutile, voiture à plat)
+bool lireMag(float& x, float& y) {
+  uint8_t b[6];
+  if (bous == BOUS_DLHC) {
+    if (!i2cLire(0x03, b, 6)) return false;             // ordre X, Z, Y ; octet fort en premier
+    x = (int16_t)(b[0] << 8 | b[1]);
+    y = (int16_t)(b[4] << 8 | b[5]);
+  } else if (bous == BOUS_AGR) {
+    if (!i2cLire(0x68, b, 6)) return false;             // ordre X, Y, Z ; octet faible en premier
+    x = (int16_t)(b[1] << 8 | b[0]);
+    y = (int16_t)(b[3] << 8 | b[2]);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+inline float normalise360(float a) { a = fmodf(a, 360.0f); return a < 0 ? a + 360.0f : a; }
+// Écart signé cible - cap ramené dans [-180, 180[ (> 0 : il faut tourner à droite)
+inline float ecartCap(float cible, float cap) { return normalise360(cible - cap + 180.0f) - 180.0f; }
+
+void ecrireServo(float braquage) {
+  float a = constrain(SERVO_CENTRE_DEG + SERVO_SENS * braquage, 0.0f, 180.0f);
+  servo.writeMicroseconds(SERVO_US_MIN + (int)(a * (SERVO_US_MAX - SERVO_US_MIN) / 180.0f + 0.5f));
+}
+
+void demarrerCalibration() {
+  if (bous == BOUS_ABSENTE) return;
+  calMin[0] = calMin[1] = 1e9f;
+  calMax[0] = calMax[1] = -1e9f;
+  calibEnCours = true;
+  calibFinMs = millis() + CALIB_DUREE_MS;
+}
+
+void finCalibration() {
+  calibEnCours = false;
+  float rx = (calMax[0] - calMin[0]) / 2, ry = (calMax[1] - calMin[1]) / 2;
+  // Un tour complet donne un cercle (ou une ellipse) : rayons suffisants et pas trop différents
+  bool ok = rx > 50 && ry > 50 && rx < 2 * ry && ry < 2 * rx;
+  if (ok) {
+    float r = (rx + ry) / 2;
+    cfg.magOff[0] = (calMax[0] + calMin[0]) / 2;
+    cfg.magOff[1] = (calMax[1] + calMin[1]) / 2;
+    cfg.magEch[0] = r / rx;
+    cfg.magEch[1] = r / ry;
+    cfg.calOk = 1;
+    saveConfig();
+  }
+  Serial.printf("Calibration %s (rx=%.0f ry=%.0f)\n", ok ? "OK" : "ECHEC", rx, ry);
+  calFin = ok;
+  diffuserCfg = true;
+}
+
+// Au passage en DÉCHARGE : le cap actuel devient le cap à tenir
+void figerCap() { capCibleDeg = capDeg; }
+
+void updateDirection() {
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  if (now - last < DIR_PERIOD_MS) return;
+  last = now;
+
+  float x, y;
+  capValide = lireMag(x, y);
+  if (capValide) {
+    if (calibEnCours) {
+      calMin[0] = min(calMin[0], x); calMax[0] = max(calMax[0], x);
+      calMin[1] = min(calMin[1], y); calMax[1] = max(calMax[1], y);
+    }
+    // Filtre sur les composantes (pas sur l'angle : pas de problème de passage 359° -> 0°)
+    if (!filtreInit) { mxF = x; myF = y; filtreInit = true; }
+    else { mxF += FILTRE_MAG * (x - mxF); myF += FILTRE_MAG * (y - myF); }
+    float cx = (mxF - cfg.magOff[0]) * cfg.magEch[0];
+    float cy = (myF - cfg.magOff[1]) * cfg.magEch[1];
+    capDeg = normalise360(BOUSSOLE_SENS * atan2f(cy, cx) * (180.0f / PI));
+  }
+  if (calibEnCours && (int32_t)(now - calibFinMs) >= 0) finCalibration();
+
+  // Asservissement proportionnel, seulement en DÉCHARGE ; servo centré sinon
+  float b = 0;
+  if (mode == MODE_DECHARGE && capValide && !calibEnCours)
+    b = constrain(GAIN_DIRECTION * ecartCap(capCibleDeg, capDeg), -cfg.amplitudeDeg, cfg.amplitudeDeg);
+  braquageDeg = b;
+  ecrireServo(b);
+}
+
 // ---------------- Web ----------------
 AsyncWebServer server(80);
 AsyncWebSocket ws("/ws");
@@ -198,10 +377,19 @@ String buildState(bool withCfg) {
   d["vitesseMax"] = vitesseMaxMs * 3.6f;                            // km/h
   d["distance"] = decharge * perimetreMm() / 1000.0f;               // m
   d["hn"] = histLen;                                                // nb de valeurs d'historique
+  // Direction
+  d["bous"] = bous == BOUS_ABSENTE ? 0 : (cfg.calOk ? 2 : 1);      // 0 absente, 1 non calibrée, 2 calibrée
+  if (capValide) d["cap"] = (int)lroundf(capDeg) % 360;             // absent si pas de mesure
+  d["cible"] = (int)lroundf(capCibleDeg) % 360;
+  d["braq"] = lroundf(braquageDeg * 10) / 10.0f;                    // ° (> 0 = droite)
+  int32_t resteCal = calibEnCours ? (int32_t)(calibFinMs - millis()) : 0;
+  d["cal"] = resteCal > 0 ? (resteCal + 999) / 1000 : 0;            // secondes restantes de calibration
   if (withCfg) {
     d["diametre"] = cfg.diametreMm;
     d["perimetre"] = perimetreMm();
     d["nom"] = cfg.nom;
+    d["amplitude"] = cfg.amplitudeDeg;
+    if (calFin >= 0) { d["calFin"] = calFin; calFin = -1; }         // résultat de calibration (une seule fois)
   }
   String s;
   serializeJson(d, s);
@@ -235,13 +423,26 @@ void handleWsMessage(AsyncWebSocketClient* client, const char* data, size_t len)
   if (!strcmp(cmd, "reset")) {
     resetAll();
   } else if (!strcmp(cmd, "mode")) {
-    mode = strcmp(d["v"] | "", "decharge") == 0 ? MODE_DECHARGE : MODE_CHARGE;
+    Mode nouveau = strcmp(d["v"] | "", "decharge") == 0 ? MODE_DECHARGE : MODE_CHARGE;
+    if (nouveau == MODE_DECHARGE && mode != MODE_DECHARGE) figerCap();   // cap à tenir
+    mode = nouveau;
     lastPulseMs = 0;
+  } else if (!strcmp(cmd, "dir")) {
+    // Correction de trajectoire : v = +1 (droite) ou -1 (gauche), en DÉCHARGE seulement
+    int v = d["v"] | 0;
+    if (mode == MODE_DECHARGE && (v == 1 || v == -1))
+      capCibleDeg = normalise360(capCibleDeg + v * PAS_CAP_DEG);
+  } else if (!strcmp(cmd, "calib")) {
+    demarrerCalibration();
   } else if (!strcmp(cmd, "cfg")) {
     bool changed = false;
     if (d["diametre"].is<float>()) {
       float v = d["diametre"];
       if (diametreValide(v)) { cfg.diametreMm = v; changed = true; }
+    }
+    if (d["amplitude"].is<float>()) {
+      float v = d["amplitude"];
+      if (amplitudeValide(v)) { cfg.amplitudeDeg = v; changed = true; }
     }
     if (d["nom"].is<const char*>()) {
       String n = d["nom"].as<String>();
@@ -315,6 +516,10 @@ void setup() {
   pinMode(HALL2_PIN, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(HALL2_PIN), hall2ISR, FALLING);
 
+  servo.attach(SERVO_PIN, SERVO_US_MIN, SERVO_US_MAX);
+  ecrireServo(0);                              // roues droites
+  initBoussole();
+
   WiFi.persistent(false);                      // le SSID vient de notre EEPROM, pas de la config SDK
   WiFi.mode(WIFI_AP);
   startAP();
@@ -325,7 +530,17 @@ void setup() {
   server.addHandler(&ws);
   setupWebUpdate();
   server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html").setCacheControl("max-age=60");
-  server.onNotFound([](AsyncWebServerRequest* r) { r->redirect("/"); });
+  server.onNotFound([](AsyncWebServerRequest* r) {
+    // Pages absentes de LittleFS (image FS vide ou perdue) : page de secours au lieu d'une boucle de redirections
+    if (!LittleFS.exists("/index.html")) {
+      r->send(200, "text/html", F("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+        "<h3>Pages web absentes</h3><p>Envoyer <b>littlefs.bin</b> (dossier .pio/build/usb) :</p>"
+        "<form method=post action='/update?fs=1' enctype='multipart/form-data'>"
+        "<input type=file name=file accept='.bin'> <button>Envoyer</button></form>"));
+      return;
+    }
+    r->redirect("/");
+  });
   server.begin();
 
   ArduinoOTA.setHostname("voiture-elastique");
@@ -337,6 +552,12 @@ void setup() {
 void loop() {
   ArduinoOTA.handle();
   updateCounters();
+  updateDirection();
+
+  if (diffuserCfg) {                           // ex. fin de calibration
+    diffuserCfg = false;
+    ws.textAll(buildState(true));
+  }
 
   static uint32_t lastWs = 0;
   if (millis() - lastWs >= WS_PERIOD_MS) {

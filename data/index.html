@@ -23,45 +23,60 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
   background:#0008;backdrop-filter:blur(6px);padding:5px 10px;border-radius:99px}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--ko);box-shadow:0 0 8px var(--ko)}
 .on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-main{max-width:760px;margin:0 auto;padding:12px 16px 32px;display:grid;gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #0005}
-.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:2px;color:var(--mut);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:760px;margin:0 auto;padding:8px 12px 20px;display:grid;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #0005}
+.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:2px;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tile{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center;transition:border-color .3s}
+.tile{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center;transition:border-color .3s}
 .tile .lbl{font-size:.72rem;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
-.tile .val{font-size:clamp(1.5rem,6vw,2.2rem);font-weight:800;font-variant-numeric:tabular-nums;margin-top:4px}
+.tile .val{font-size:clamp(1.3rem,5.5vw,2rem);font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
 .tile .unit{font-size:.75rem;color:var(--mut)}
 .tile.active{border-color:var(--a2);box-shadow:0 0 0 1px var(--a2) inset}
 .c-charge .val{background:linear-gradient(90deg,var(--a1),var(--a2));-webkit-background-clip:text;color:transparent}
 .c-dech .val{background:linear-gradient(90deg,var(--b1),var(--b2));-webkit-background-clip:text;color:transparent}
-.bar{height:8px;border-radius:9px;background:#ffffff14;margin:14px 0 4px;overflow:hidden}
+.bar{height:8px;border-radius:9px;background:#ffffff14;margin:10px 0 3px;overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a1),var(--a2));transition:width .2s}
 .barlbl{display:flex;justify-content:space-between;font-size:.7rem;color:var(--mut)}
-.speed{display:grid;gap:10px;margin-top:14px}
+.speed{display:grid;gap:8px;margin-top:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .gauge{position:relative;display:grid;place-items:center}
-.gauge svg{width:100%;max-width:240px}
+.gauge svg{width:100%;max-width:200px}
 .gauge .g-val{position:absolute;top:52%;transform:translateY(-50%);text-align:center}
 .gauge .g-val b{font-size:clamp(2rem,9vw,3rem);font-weight:900;font-variant-numeric:tabular-nums}
 .gauge .g-val span{display:block;font-size:.75rem;color:var(--mut)}
-.chart{margin-top:16px;position:relative}
+.chart{position:relative}
 .chart h3{font-size:.72rem;color:var(--mut);text-transform:uppercase;letter-spacing:1px;font-weight:600;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .legend{display:flex;gap:12px;text-transform:none;letter-spacing:0}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
-.chart canvas{display:block;width:100%;height:210px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px}
+.chart canvas{display:block;width:100%;height:190px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px}
 .chart .vide{position:absolute;left:0;right:0;top:55%;text-align:center;font-size:.8rem;color:var(--mut);pointer-events:none}
 .mode{display:flex;background:#ffffff0d;border-radius:99px;padding:3px;border:1px solid var(--line)}
 .mode button{border:0;background:none;color:var(--mut);padding:6px 12px;border-radius:99px;font-weight:700;font-size:.72rem;letter-spacing:1px;cursor:pointer}
 .mode button.sel{background:linear-gradient(90deg,var(--a1),var(--a2));color:#1b1200}
 .mode button.sel.d{background:linear-gradient(90deg,var(--b1),var(--b2));color:#001522}
-label{display:block;font-size:.78rem;color:var(--mut);margin:12px 0 6px}
+label{display:block;font-size:.75rem;color:var(--mut);margin:10px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row{display:flex;gap:8px}
-input{flex:1;min-width:0;background:#0006;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:12px;font-size:1rem}
+input{flex:1;min-width:0;background:#0006;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:10px;font-size:1rem}
 input:focus{outline:2px solid var(--b1);border-color:transparent}
-.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:700;cursor:pointer;color:#001522;background:linear-gradient(90deg,var(--b1),var(--b2));transition:transform .1s,filter .2s}
+.btn{border:0;border-radius:12px;padding:10px 14px;font-weight:700;cursor:pointer;color:#001522;background:linear-gradient(90deg,var(--b1),var(--b2));transition:transform .1s,filter .2s}
 .btn:active{transform:scale(.97)}
-.btn.reset{width:100%;padding:14px;font-size:1rem;color:#fff;background:linear-gradient(90deg,#ff4d6d,#ff7a18)}
+.btn.reset{width:100%;padding:12px;font-size:1rem;color:#fff;background:linear-gradient(90deg,#ff4d6d,#ff7a18)}
 .btn.saved{filter:hue-rotate(90deg)}
+.badge{font-size:.68rem;letter-spacing:1px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.badge.ok{color:var(--ok);border-color:#2ee59d66}.badge.warn{color:var(--a2);border-color:#ffcc3366}.badge.ko{color:var(--ko);border-color:#ff4d6d66}
+.dirgrid{display:grid;grid-template-columns:minmax(110px,150px) 1fr;gap:12px;align-items:center}
+.rose{width:100%;display:block}
+.dirvals{display:grid;gap:6px}
+.dirvals .tile{display:flex;justify-content:space-between;align-items:baseline;text-align:left;padding:6px 12px}
+.dirvals .val{font-size:clamp(1.1rem,4.5vw,1.5rem);margin:0}
+.sbar{position:relative;height:8px;border-radius:9px;background:#ffffff14;margin-top:2px}
+.sbar::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:#ffffff40}
+.sbar i{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;left:50%;background:linear-gradient(90deg,var(--b1),var(--b2));box-shadow:0 0 8px var(--b1);transition:left .15s}
+.dirbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.dirbtns .btn{padding:14px 10px;font-size:1.05rem}
+.btn:disabled{filter:grayscale(1) brightness(.6);cursor:default;transform:none}
+.btn.cal{width:100%;background:linear-gradient(90deg,var(--a1),var(--a2));color:#1b1200}
+.note{font-size:.72rem;color:var(--mut);margin-top:6px}
 .foot{text-align:center;font-size:.72rem;color:var(--mut)}
 .foot a{color:var(--mut)}
 @media(max-width:420px){.grid3 .tile,.grid2 .tile{padding:10px 6px}}
@@ -105,22 +120,59 @@ input:focus{outline:2px solid var(--b1);border-color:transparent}
         <div class="tile"><div class="lbl">Vitesse max</div><div class="val" id="vmax">0.0</div><div class="unit">km/h</div></div>
       </div>
     </div>
+  </section>
 
-    <div class="chart">
-      <h3><span>Vitesse pendant la décharge</span>
-        <span class="legend"><span><i style="background:#2fd3ff"></i>Élastique</span><span><i style="background:#ff4d6d"></i>Inertie</span></span>
-      </h3>
-      <canvas id="hist"></canvas>
-      <div class="vide" id="histVide">Passez en DÉCHARGE et lâchez la voiture</div>
+  <section class="card">
+    <h2>Direction <span class="badge" id="bousTxt">–</span></h2>
+    <div class="dirgrid">
+      <svg class="rose" viewBox="-60 -60 120 120">
+        <defs><linearGradient id="gv" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2fd3ff"/><stop offset="1" stop-color="#6a7dff"/></linearGradient></defs>
+        <circle r="54" fill="#ffffff08" stroke="#ffffff1f" stroke-width="1.5"/>
+        <g id="roseG"></g>
+        <g id="cibleG" visibility="hidden"><path d="M0 -45 L-7 -57 L7 -57Z" fill="#ffcc33"/><line y1="-44" y2="-24" stroke="#ffcc3388" stroke-width="2" stroke-dasharray="3 3"/></g>
+        <path d="M0 -30 L15 22 L0 12 L-15 22Z" fill="url(#gv)"/>
+      </svg>
+      <div class="dirvals">
+        <div class="tile"><span class="lbl">Cap</span><span class="val" id="cap">–</span></div>
+        <div class="tile"><span class="lbl">Cap visé</span><span class="val" id="cible">–</span></div>
+        <div class="tile" style="display:block">
+          <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lbl">Braquage</span><span class="val" id="braq">0°</span></div>
+          <div class="sbar"><i id="braqBar"></i></div>
+        </div>
+      </div>
     </div>
+    <div class="dirbtns">
+      <button class="btn" id="gauche" disabled>◀ Gauche</button>
+      <button class="btn" id="droite" disabled>Droite ▶</button>
+    </div>
+    <p class="note" id="dirNote">Le cap est figé au passage en DÉCHARGE ; les boutons le décalent de 5°.</p>
+  </section>
+
+  <section class="card chart">
+    <h2><span>Vitesse pendant la décharge</span>
+      <span class="legend"><span><i style="background:#2fd3ff"></i>Élastique</span><span><i style="background:#ff4d6d"></i>Inertie</span></span>
+    </h2>
+    <canvas id="hist"></canvas>
+    <div class="vide" id="histVide">Passez en DÉCHARGE et lâchez la voiture</div>
   </section>
 
   <section class="card">
     <h2>Réglages</h2>
     <button class="btn reset" id="reset">↺ Remise à zéro</button>
 
-    <label for="diam">Diamètre de la roue (mm) · périmètre <span id="perimTxt">–</span> mm</label>
-    <div class="row"><input id="diam" type="number" min="1" max="2999" step="0.1" inputmode="decimal"><button class="btn" id="saveDiam">Enregistrer</button></div>
+    <div class="grid2">
+      <div>
+        <label for="diam">Diamètre roue (mm) · périm. <span id="perimTxt">–</span></label>
+        <div class="row"><input id="diam" type="number" min="1" max="2999" step="0.1" inputmode="decimal"><button class="btn" id="saveDiam">OK</button></div>
+      </div>
+      <div>
+        <label for="ampl">Amplitude direction (±°)</label>
+        <div class="row"><input id="ampl" type="number" min="1" max="90" step="1" inputmode="numeric"><button class="btn" id="saveAmpl">OK</button></div>
+      </div>
+    </div>
+
+    <label>Boussole · <span id="calTxt">–</span></label>
+    <button class="btn cal" id="calib">🧭 Calibrer la boussole</button>
 
     <label for="nom">Nom du véhicule (= nom du réseau Wi-Fi)</label>
     <div class="row"><input id="nom" type="text" maxlength="31"><button class="btn" id="saveNom">Enregistrer</button></div>
@@ -262,16 +314,75 @@ function render(s){
     if (document.activeElement !== $('nom')) $('nom').value = s.nom;
     if (document.activeElement !== $('diam')) $('diam').value = s.diametre;
     $('perimTxt').textContent = s.perimetre.toFixed(1);
+    ampl = s.amplitude;
+    if (document.activeElement !== $('ampl')) $('ampl').value = s.amplitude;
   }
+  if (s.calFin !== undefined) calMsg = s.calFin ? '✓ calibration réussie' : '✗ échec : faire un tour complet, à plat, lentement';
+  renderDir(s);
 }
 
-function flash(btn){ btn.classList.add('saved'); btn.textContent = '✓'; setTimeout(()=>{btn.classList.remove('saved'); btn.textContent='Enregistrer';}, 1200); }
+// ---------- Direction (boussole + servo) ----------
+// Cap > 0 vers la droite ; braquage > 0 = roues à droite. Affichage "cap en haut" : la rose tourne.
+let ampl = 30, calMsg = '';
+const ecart = (a, b) => ((a - b) % 360 + 540) % 360 - 180;     // cible - cap dans [-180, 180[
+(function(){                                                     // graduations de la rose (tous les 30°)
+  let g = '';
+  for (let a = 0; a < 360; a += 30)
+    g += `<line transform="rotate(${a})" y1="-54" y2="${a % 90 ? -48 : -44}" stroke="#ffffff${a % 90 ? '40' : '90'}" stroke-width="2"/>`;
+  $('roseG').innerHTML = g;
+})();
+
+function renderDir(s){
+  const present = s.bous > 0, d = s.mode === 'decharge', aCap = s.cap !== undefined;
+  const b = $('bousTxt');
+  b.textContent = !present ? 'GY-511 absent' : s.cal ? 'calibration…' : s.bous === 2 ? 'calibrée' : 'non calibrée';
+  b.className = 'badge ' + (!present ? 'ko' : s.bous === 2 && !s.cal ? 'ok' : 'warn');
+
+  $('cap').textContent = aCap ? s.cap + '°' : '–';
+  $('cible').textContent = d && present ? s.cible + '°' : '–';
+  const br = s.braq, ab = Math.abs(br);
+  $('braq').textContent = ab < .5 ? '0°' : `${ab.toFixed(0)}° ${br > 0 ? 'D' : 'G'}`;
+  $('braqBar').style.left = (50 + 50 * Math.max(-1, Math.min(1, br / ampl))) + '%';
+
+  if (aCap) $('roseG').setAttribute('transform', `rotate(${-s.cap})`);
+  const voirCible = d && present && aCap;
+  $('cibleG').setAttribute('visibility', voirCible ? 'visible' : 'hidden');
+  if (voirCible) $('cibleG').setAttribute('transform', `rotate(${ecart(s.cible, s.cap)})`);
+
+  const actif = voirCible && !s.cal;
+  $('gauche').disabled = $('droite').disabled = !actif;
+  $('dirNote').textContent = !present ? 'Boussole GY-511 non détectée : servo centré.'
+    : d ? 'Cap maintenu ; Gauche / Droite décalent le cap visé de 5°.'
+    : 'Servo centré. Le cap sera figé au passage en DÉCHARGE.';
+
+  const c = $('calib');
+  c.disabled = !present || s.cal > 0;
+  c.textContent = s.cal ? `↻ Tournez la voiture à plat… ${s.cal} s` : '🧭 Calibrer la boussole';
+  $('calTxt').textContent = calMsg || (!present ? 'non détectée' : s.bous === 2 ? 'calibrée' : 'non calibrée');
+}
+
+function flash(btn){
+  const t = btn.dataset.t || (btn.dataset.t = btn.textContent);
+  btn.classList.add('saved'); btn.textContent = '✓';
+  setTimeout(() => { btn.classList.remove('saved'); btn.textContent = t; }, 1200);
+}
 
 document.querySelectorAll('#mode button').forEach(b => b.onclick = () => send({cmd:'mode', v:b.dataset.m}));
 $('reset').onclick = () => { if (confirm('Remettre tous les compteurs à zéro ?')) send({cmd:'reset'}); };
 $('saveDiam').onclick = () => {
   const v = parseFloat($('diam').value);
   if (v > 0 && v < 3000){ send({cmd:'cfg', diametre:v}); flash($('saveDiam')); } else alert('Diamètre invalide');
+};
+$('saveAmpl').onclick = () => {
+  const v = parseFloat($('ampl').value);
+  if (v >= 1 && v <= 90){ send({cmd:'cfg', amplitude:v}); flash($('saveAmpl')); } else alert('Amplitude invalide (1 à 90°)');
+};
+$('ampl').onkeydown = e => { if (e.key === 'Enter') $('saveAmpl').click(); };
+$('gauche').onclick = () => send({cmd:'dir', v:-1});
+$('droite').onclick = () => send({cmd:'dir', v:1});
+$('calib').onclick = () => {
+  if (!confirm('Calibration de la boussole (15 s) :\nposez la voiture à plat, loin des objets métalliques,\npuis faites-la tourner lentement sur elle-même (au moins 1 tour complet).\nCommencer ?')) return;
+  calMsg = ''; send({cmd:'calib'});
 };
 $('saveNom').onclick = () => {
   const n = $('nom').value.trim();
