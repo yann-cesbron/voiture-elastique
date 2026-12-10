@@ -40,7 +40,7 @@ const float    AMPLITUDE_DEFAUT_DEG = 30.0f;   // débattement max du servo de c
 const float    AMPLITUDE_MAX_DEG    = 90.0f;
 const float    GAIN_DIRECTION       = 1.5f;    // réactivité : degrés de braquage par degré d'écart de cap
 const float    SERVO_CENTRE_DEG     = 90.0f;   // trim : position "tout droit" du servo (0..180)
-const int8_t   SERVO_SENS           = 1;       // -1 si le servo braque du mauvais côté
+const int8_t   SERVO_SENS           = -1;     // -1 si le servo braque du mauvais côté
 const int8_t   BOUSSOLE_SENS        = 1;       // -1 si le cap affiché DIMINUE quand la voiture tourne à droite
 const float    PAS_CAP_DEG          = 5.0f;    // correction du cap cible par appui sur Gauche / Droite
 const uint16_t SERVO_US_MIN = 500, SERVO_US_MAX = 2400;   // impulsions du SG90 pour 0° et 180°
@@ -219,8 +219,8 @@ void updateCounters() {
 // ---------------- Direction : boussole GY-511 + servo ----------------
 // Seul le magnétomètre est utilisé (voiture à plat) : l'accéléromètre serait faussé par les accélérations.
 // Convention : le cap AUGMENTE quand la voiture tourne à droite ; braquage > 0 = roues à droite.
-enum Boussole : uint8_t { BOUS_ABSENTE, BOUS_DLHC, BOUS_AGR };   // GY-511 : LSM303DLHC (ou LSM303AGR)
-const uint8_t MAG_ADDR = 0x1E;
+enum Boussole : uint8_t { BOUS_ABSENTE, BOUS_DLHC, BOUS_AGR, BOUS_D };   // GY-511 : LSM303DLHC, LSM303AGR ou LSM303D
+uint8_t  magAddr = 0x1E;                // 0x1E (DLHC, AGR, LSM303D SA0=0) ou 0x1D (LSM303D SA0=1)
 Boussole bous = BOUS_ABSENTE;
 Servo    servo;
 float    capDeg = 0, capCibleDeg = 0, braquageDeg = 0;
@@ -234,20 +234,22 @@ int8_t   calFin = -1;                     // résultat de la dernière calibrati
 bool     diffuserCfg = false;             // demande d'envoi de l'état complet à la page
 
 bool i2cEcrire(uint8_t reg, uint8_t val) {
-  Wire.beginTransmission(MAG_ADDR);
+  Wire.beginTransmission(magAddr);
   Wire.write(reg);
   Wire.write(val);
   return Wire.endTransmission() == 0;
 }
 
 bool i2cLire(uint8_t reg, uint8_t* buf, uint8_t n) {
-  Wire.beginTransmission(MAG_ADDR);
+  Wire.beginTransmission(magAddr);
   Wire.write(reg);
   if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom(MAG_ADDR, n) != n) return false;
+  if (Wire.requestFrom(magAddr, n) != n) return false;
   for (uint8_t i = 0; i < n; i++) buf[i] = Wire.read();
   return true;
 }
+
+bool lireMag(float& x, float& y);
 
 void initBoussole() {
   Wire.begin(D2, D1);                         // SDA, SCL
@@ -262,8 +264,46 @@ void initBoussole() {
     i2cEcrire(0x60, 0x8C);                              // CFG_REG_A_M : compensation T°, 100 Hz, continu
     i2cEcrire(0x62, 0x10);                              // CFG_REG_C_M : BDU
     bous = BOUS_AGR;
+  } else {                                              // LSM303D : WHO_AM_I (0x0F) = 0x49, en 0x1D ou 0x1E
+    for (uint8_t a : {0x1D, 0x1E}) {
+      magAddr = a;
+      if (i2cLire(0x0F, &id, 1) && id == 0x49) {
+        i2cEcrire(0x24, 0x70);                          // CTRL5 : magnéto haute résolution, 50 Hz
+        i2cEcrire(0x25, 0x20);                          // CTRL6 : ±4 gauss (marge pour les aimants proches)
+        i2cEcrire(0x26, 0x00);                          // CTRL7 : magnéto en mesure continue
+        bous = BOUS_D;
+        break;
+      }
+    }
+    if (bous != BOUS_D) magAddr = 0x1E;
   }
-  Serial.printf("Boussole : %s\n", bous == BOUS_DLHC ? "LSM303DLHC" : bous == BOUS_AGR ? "LSM303AGR" : "ABSENTE");
+  Serial.printf("Boussole : %s (0x%02X)\n", bous == BOUS_DLHC ? "LSM303DLHC" : bous == BOUS_AGR ? "LSM303AGR"
+                : bous == BOUS_D ? "LSM303D" : "ABSENTE", magAddr);
+  if (bous != BOUS_ABSENTE) {                           // 1re mesure brute, pour contrôle sur le port série
+    delay(60);
+    float x, y;
+    if (lireMag(x, y)) Serial.printf("  Mesure brute : X=%.0f Y=%.0f\n", x, y);
+    else Serial.println("  Mesure brute : echec de lecture");
+  }
+  if (bous == BOUS_ABSENTE) {                           // diagnostic : qui répond sur le bus I2C ?
+    uint8_t r0A = 0, r4F = 0;
+    bool ok0A = i2cLire(0x0A, &r0A, 1), ok4F = i2cLire(0x4F, &r4F, 1);
+    Serial.printf("  0x1E reg 0x0A : %s 0x%02X | reg 0x4F : %s 0x%02X\n",
+                  ok0A ? "ok" : "--", r0A, ok4F ? "ok" : "--", r4F);
+    Serial.print("  Scan I2C :");
+    uint8_t n = 0;
+    for (uint8_t a = 1; a < 127; a++) {
+      Wire.beginTransmission(a);
+      if (Wire.endTransmission() == 0) {
+        uint8_t who = 0;                                // WHO_AM_I (reg 0x0F) pour identifier la puce
+        Wire.beginTransmission(a); Wire.write(0x0F);
+        bool okW = Wire.endTransmission(false) == 0 && Wire.requestFrom(a, (uint8_t)1) == 1;
+        if (okW) who = Wire.read();
+        Serial.printf(" 0x%02X(WHO_AM_I %s0x%02X)", a, okW ? "" : "?", who); n++;
+      }
+    }
+    Serial.println(n ? "" : " aucun peripherique (cablage SDA/SCL/alim ?)");
+  }
 }
 
 // Lecture brute X, Y du magnétomètre (Z inutile, voiture à plat)
@@ -275,6 +315,10 @@ bool lireMag(float& x, float& y) {
     y = (int16_t)(b[4] << 8 | b[5]);
   } else if (bous == BOUS_AGR) {
     if (!i2cLire(0x68, b, 6)) return false;             // ordre X, Y, Z ; octet faible en premier
+    x = (int16_t)(b[1] << 8 | b[0]);
+    y = (int16_t)(b[3] << 8 | b[2]);
+  } else if (bous == BOUS_D) {
+    if (!i2cLire(0x08 | 0x80, b, 6)) return false;      // OUT_X_L_M.. (bit 7 = auto-incrément) ; X, Y, Z, octet faible en premier
     x = (int16_t)(b[1] << 8 | b[0]);
     y = (int16_t)(b[3] << 8 | b[2]);
   } else {

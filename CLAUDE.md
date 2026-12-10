@@ -16,7 +16,8 @@ L'utilisateur parle français : répondre et commenter le code en français.
   effectif de Charge ou Décharge (rien si Charge plafonnée à 1000 ou impulsion ignorée).
 
 - **Direction (2026-12-10, pas encore testée sur la carte)** : GY-511 en I2C (SDA **D2**, SCL **D1**, adresse mag 0x1E,
-  LSM303DLHC ou LSM303AGR auto-détecté, magnétomètre seul, voiture à plat) + servo SG90 sur **D7 / GPIO13**
+  LSM303DLHC, LSM303AGR ou LSM303D auto-détecté, magnétomètre seul, voiture à plat ; le module de l'utilisateur
+  est en fait un **LSM303D en 0x1D** (WHO_AM_I 0x49), reconnu le 2026-12-10. Si absente : scan I2C affiché au démarrage) + servo SG90 sur **D7 / GPIO13**
   (`Servo.h`, 500–2400 µs). Convention : cap croissant = virage à droite, braquage > 0 = droite.
   CHARGE : servo centré. Passage en DÉCHARGE ⇒ `figerCap()` (cap visé = cap actuel), puis asservissement
   proportionnel à 50 Hz : braquage = `GAIN_DIRECTION` × écart, limité à ± amplitude (réglée dans la page, EEPROM).
@@ -102,7 +103,11 @@ Méthodes qui **échouent** sur ce PC :
 - USB (`-e usb -t upload`) : `PermissionError 31` à la configuration du port. Cause : pilote CH340
   **3.9.2024.9** (`oem4.inf`). Le pilote **3.5.2019.1** est déjà dans le magasin Windows (`oem5.inf`) :
   Gestionnaire de périphériques → Mettre à jour le pilote → Choisir parmi la liste → 3.5.2019.1
-  (ou, en admin, `pnputil /delete-driver oem4.inf /uninstall /force`). Pas encore fait au 2026-11-11.
+  (ou, en admin, `pnputil /delete-driver oem4.inf /uninstall /force`).
+  **Résolu le 2026-12-10** : le choix manuel ne tenait pas (Windows remettait la 3.9 au rebranchement),
+  `oem4.inf` supprimé avec pnputil → 3.5.2019.1 actif, USB OK (D1 mini pro sur COM33). Si Windows Update
+  réinstalle la 3.9, refaire la commande. Toujours passer `--upload-port COMxx` : la détection auto peut
+  choisir un port Bluetooth (COM28/29). Un autre ESP via adaptateur FTDI apparaît sur COM35.
 - espota (`-e ota -t upload[fs]`) : « Authenticating...OK » puis « No response from device » —
   la carte ne peut pas se reconnecter au PC (pare-feu Windows entrant). Utiliser curl ci-dessus.
 

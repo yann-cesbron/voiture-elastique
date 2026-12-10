@@ -25,7 +25,7 @@ Les deux capteurs sont alimentés en parallèle (3V3 / GND).
 
 - Monter le GY-511 **à plat**, le plus loin possible des aimants des capteurs Hall, du servo et du moteur
   (≥ 5–10 cm) : ce sont des perturbations magnétiques.
-- Seul le magnétomètre est utilisé (puce LSM303DLHC ou LSM303AGR détectée automatiquement).
+- Seul le magnétomètre est utilisé (puce LSM303DLHC, LSM303AGR ou LSM303D détectée automatiquement).
 - Réglages en tête de `src/main.cpp` : `GAIN_DIRECTION` (réactivité), `SERVO_CENTRE_DEG` (trim tout droit),
   `SERVO_SENS` / `BOUSSOLE_SENS` (±1, sens), `PAS_CAP_DEG` (pas des boutons), `AMPLITUDE_DEFAUT_DEG`.
 
