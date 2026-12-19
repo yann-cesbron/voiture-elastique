@@ -133,3 +133,7 @@ Connecté au Wi-Fi de la voiture :
 - Page → carte : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`,
   `{"cmd":"cfg","diametre":…,"amplitude":…,"nom":"…"}`, `{"cmd":"dir","v":-1|1}`, `{"cmd":"calib"}`,
   `{"cmd":"hist","from":i}` → `{"t":"hist","from":i,"v":[…]}` (vitesses en centièmes de km/h).
+
+## 📜 Licence
+
+Projet distribué sous licence [MIT](LICENSE).
