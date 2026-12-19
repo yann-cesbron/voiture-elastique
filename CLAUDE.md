@@ -26,6 +26,14 @@ L'utilisateur parle français : répondre et commenter le code en français.
   `GAIN_DIRECTION`, `SERVO_CENTRE_DEG` (trim), `SERVO_SENS`, `BOUSSOLE_SENS`, `FILTRE_MAG`.
   Choix utilisateur : seule l'amplitude est dans l'interface ; gain/trim/sens restent des constantes.
 
+## Dépôt GitHub
+- https://github.com/yann-cesbron/voiture-elastique — remote `origin`, branche `main` suivie (`git push` suffit).
+- `gh` n'est pas installé sur ce PC.
+- `README.md` = vitrine GitHub (capture `docs/capture-page.png`, câblage, installation, OTA, protocole).
+  Les notes propres à ce PC (pilote CH340, ports COM, pare-feu) restent ici, pas dans le README.
+- Capture de la page : copie de `data/index.html` + faux `WebSocket` injecté (script temporaire non versionné), puis
+  `msedge --headless=new --force-device-scale-factor=2 --window-size=520,1895 --screenshot=...`.
+
 ## Structure
 - `platformio.ini` — envs `usb` (esptool) et `ota` (espota, 192.168.4.1, auth `elastique`). LittleFS, ldscript 4m2m (2 Mo prog / 2 Mo FS).
   Libs : ESPAsyncTCP-esphome, ESPAsyncWebServer-esphome, ArduinoJson 7.
@@ -126,6 +134,8 @@ Méthodes qui **échouent** sur ce PC :
   tracé pendant la décharge, couleur inertie, remise à zéro qui vide le graphe.
 
 - 2026-12-10 : ajout direction GY-511 + servo SG90 (voir Matériel). Compilé, page testée en headless ; non flashé.
+
+- 2026-12-19 : README réécrit pour GitHub (+ capture de la page), dépôt publié sur GitHub (voir section dédiée).
 
 ## État au 2026-12-10
 - Direction à flasher (FS puis firmware) et à mettre en service (calibration, vérif. des sens `BOUSSOLE_SENS`/`SERVO_SENS`).
