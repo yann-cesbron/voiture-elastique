@@ -42,6 +42,10 @@ L'utilisateur parle français : répondre et commenter le code en français.
 - `data/` — contenu LittleFS : `index.html` (page principale), `update.html` (OTA navigateur), `voiture.png` (640×427, ~260 ko).
 - `images/voiture_original.png` — image source 1536×1024 (non envoyée sur la carte, trop lourde).
 - `README.md` — notice utilisateur (câblage, flash, usage).
+- `package-arduino/` — package IDE Arduino (2026-12-29) : **copies** de `src/main.cpp` (`VoitureElastique/VoitureElastique.ino`) et `data/`,
+  bibliothèques en ZIP (`library.properties` ajouté aux deux libs esphome), `binaires/`, notice `INSTALLATION.html`.
+  **À resynchroniser après toute modification de `src/` ou `data/`** (copies + binaires). Compilation de contrôle : `arduino-cli`
+  (fourni avec l'IDE Arduino, `resources/app/lib/backend/resources/`), FQBN `esp8266:esp8266:d1_mini:eesz=4M2M`, cœur 3.1.2.
 
 ## Fonctionnement (spécifications validées par l'utilisateur)
 - PA Wi-Fi, IP par défaut **192.168.4.1**, mot de passe `elastique` (aussi mot de passe OTA).

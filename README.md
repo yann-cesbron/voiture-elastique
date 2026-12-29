@@ -75,6 +75,11 @@ pio run -e usb -t uploadfs   # pages web, dossier data/ (LittleFS)
 
 Pour une carte NodeMCU, remplacer `board = d1_mini` par `board = nodemcuv2` dans `platformio.ini`.
 
+### Avec l'IDE Arduino
+
+Le dossier [`package-arduino/`](package-arduino/) contient le croquis, les bibliothèques, les binaires et la notice
+`INSTALLATION.html` (USB et OTA) : le télécharger et ouvrir la notice dans un navigateur.
+
 ## 📱 Utilisation
 
 1. Se connecter au Wi-Fi de la voiture (mot de passe `elastique`) et ouvrir **http://192.168.4.1**.
@@ -124,6 +129,7 @@ Connecté au Wi-Fi de la voiture :
 │   ├── update.html       # mise à jour OTA
 │   └── voiture.png       # image affichée (< 300 ko conseillé)
 ├── images/               # images sources haute résolution (non envoyées sur la carte)
+├── package-arduino/      # installation avec l'IDE Arduino (croquis, bibliothèques, binaires, notice)
 ├── docs/                 # présentation PDF, capture de la page
 └── cablage-voiture_elastique.png
 ```
