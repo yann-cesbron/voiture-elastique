@@ -29,7 +29,8 @@ maintiennent la voiture en ligne droite pendant la course.
   roule sur son inertie.
 - **Direction automatique** : au passage en DÉCHARGE, le cap est mémorisé et le servo braque pour le tenir ;
   boutons Gauche / Droite pour décaler le cap visé de 5°.
-- **Réglages** enregistrés (EEPROM) : diamètre de roue, amplitude de braquage, calibration de la boussole, nom.
+- **Réglages** enregistrés (EEPROM) : diamètre de roue, calibration de la boussole, nom,
+  servo de direction (inversion du sens, gain, amplitude max, trim).
 - **Mise à jour sans fil (OTA)** du firmware et des pages web.
 - La LED de la carte clignote à chaque tour compté.
 
@@ -92,11 +93,13 @@ Voiture en mode CHARGE, page ouverte :
 1. **Calibrer la boussole** (cadre Réglages) : voiture à plat, la faire tourner lentement sur elle-même pendant 15 s.
 2. Tourner la voiture à la main vers la **droite** : le **Cap** doit **augmenter**. Sinon : `BOUSSOLE_SENS = -1`.
 3. Passer en DÉCHARGE (roues levées) puis tourner la voiture à gauche : les roues doivent braquer à **droite**
-   (Braquage « D »). Sinon : `SERVO_SENS = -1`.
-4. Si la voiture ne va pas droit avec le servo centré : ajuster `SERVO_CENTRE_DEG`.
+   (Braquage « D »). Sinon : bouton **Sens** du cadre « Servo de direction » (en bas de page).
+4. Revenir en mode CHARGE (servo centré) et ajuster le **Trim** jusqu'à avoir les roues droites.
+5. Ajuster le **Gain** (degrés de braquage par degré d'écart de cap) : l'augmenter si la voiture corrige trop
+   mollement, le baisser si elle zigzague. **Amplitude max** limite le braquage de chaque côté.
 
-Autres constantes en tête de `src/main.cpp` : `GAIN_DIRECTION` (réactivité), `PAS_CAP_DEG` (pas des boutons),
-`AMPLITUDE_DEFAUT_DEG`, `FILTRE_MAG`.
+Autres constantes en tête de `src/main.cpp` : `PAS_CAP_DEG` (pas des boutons), `FILTRE_MAG`, et les valeurs par défaut
+`GAIN_DEFAUT`, `AMPLITUDE_DEFAUT_DEG`, `TRIM_DEFAUT_DEG`, `SERVO_SENS_DEFAUT`.
 
 ## 📡 Mise à jour sans fil (OTA)
 
@@ -129,9 +132,9 @@ Connecté au Wi-Fi de la voiture :
 
 - Carte → page (150 ms) : `{"t":"state","mode":"charge|decharge","charge","chargeMax","decharge","restants",
   "vitesse","vitesseMax","distance","hn","bous","cap","cible","braq","cal"}`
-  (+ `diametre`, `perimetre`, `nom`, `amplitude` à la connexion et après chaque commande).
+  (+ `diametre`, `perimetre`, `nom`, `amplitude`, `gain`, `trim`, `sens` à la connexion et après chaque commande).
 - Page → carte : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`,
-  `{"cmd":"cfg","diametre":…,"amplitude":…,"nom":"…"}`, `{"cmd":"dir","v":-1|1}`, `{"cmd":"calib"}`,
+  `{"cmd":"cfg","diametre":…,"amplitude":…,"gain":…,"trim":…,"sens":-1|1,"nom":"…"}`, `{"cmd":"dir","v":-1|1}`, `{"cmd":"calib"}`,
   `{"cmd":"hist","from":i}` → `{"t":"hist","from":i,"v":[…]}` (vitesses en centièmes de km/h).
 
 ## 📜 Licence

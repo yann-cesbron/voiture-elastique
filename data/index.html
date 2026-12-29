@@ -23,7 +23,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
   background:#0008;backdrop-filter:blur(6px);padding:5px 10px;border-radius:99px}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--ko);box-shadow:0 0 8px var(--ko)}
 .on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-main{max-width:760px;margin:0 auto;padding:8px 12px 20px;display:grid;gap:10px}
+main{max-width:760px;margin:0 auto;padding:8px 12px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #0005}
 .card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:2px;color:var(--mut);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -76,6 +76,12 @@ input:focus{outline:2px solid var(--b1);border-color:transparent}
 .dirbtns .btn{padding:14px 10px;font-size:1.05rem}
 .btn:disabled{filter:grayscale(1) brightness(.6);cursor:default;transform:none}
 .btn.cal{width:100%;background:linear-gradient(90deg,var(--a1),var(--a2));color:#1b1200}
+.btn.sens{white-space:nowrap;padding:7px 12px;font-size:.75rem}
+.servo{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
+.btn.pas{min-width:52px;font-size:1.2rem;padding:6px}
+#trim{text-align:center}
+.servo>div{min-width:0}
+.servo input{width:100%}
 .note{font-size:.72rem;color:var(--mut);margin-top:6px}
 .foot{text-align:center;font-size:.72rem;color:var(--mut)}
 .foot a{color:var(--mut)}
@@ -160,22 +166,26 @@ input:focus{outline:2px solid var(--b1);border-color:transparent}
     <h2>Réglages</h2>
     <button class="btn reset" id="reset">↺ Remise à zéro</button>
 
-    <div class="grid2">
-      <div>
-        <label for="diam">Diamètre roue (mm) · périm. <span id="perimTxt">–</span></label>
-        <div class="row"><input id="diam" type="number" min="1" max="2999" step="0.1" inputmode="decimal"><button class="btn" id="saveDiam">OK</button></div>
-      </div>
-      <div>
-        <label for="ampl">Amplitude direction (±°)</label>
-        <div class="row"><input id="ampl" type="number" min="1" max="90" step="1" inputmode="numeric"><button class="btn" id="saveAmpl">OK</button></div>
-      </div>
-    </div>
+    <label for="diam">Diamètre roue (mm) · périm. <span id="perimTxt">–</span></label>
+    <div class="row"><input id="diam" type="number" min="1" max="2999" step="0.1" inputmode="decimal"><button class="btn" id="saveDiam">OK</button></div>
 
     <label>Boussole · <span id="calTxt">–</span></label>
     <button class="btn cal" id="calib">🧭 Calibrer la boussole</button>
 
     <label for="nom">Nom du véhicule (= nom du réseau Wi-Fi)</label>
     <div class="row"><input id="nom" type="text" maxlength="31"><button class="btn" id="saveNom">Enregistrer</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Servo de direction <button class="btn sens" id="sens" title="Inverser le sens du servo" disabled>Sens : –</button></h2>
+    <div class="servo">
+      <div><label for="gain">Gain</label><input id="gain" type="number" min="0" max="10" step="0.1" inputmode="decimal"></div>
+      <div><label for="ampl">Ampl. max (±°)</label><input id="ampl" type="number" min="1" max="90" step="1" inputmode="numeric"></div>
+      <button class="btn" id="saveServo">OK</button>
+    </div>
+    <label for="trim">Trim : roues droites (−45 à +45°)</label>
+    <div class="row"><button class="btn pas" id="trimM">−</button><input id="trim" type="number" min="-45" max="45" step="0.5"><button class="btn pas" id="trimP">+</button><button class="btn" id="saveTrim">OK</button></div>
+    <p class="note">Régler le trim en mode CHARGE (servo centré) : − / + décalent de 1°, effet immédiat.</p>
   </section>
 
   <p class="foot">192.168.4.1 · <a href="update.html">Mise à jour OTA</a></p>
@@ -316,6 +326,12 @@ function render(s){
     $('perimTxt').textContent = s.perimetre.toFixed(1);
     ampl = s.amplitude;
     if (document.activeElement !== $('ampl')) $('ampl').value = s.amplitude;
+    if (document.activeElement !== $('gain')) $('gain').value = +s.gain.toFixed(2);
+    trim = +s.trim.toFixed(1);
+    if (document.activeElement !== $('trim')) $('trim').value = trim;
+    sens = s.sens;
+    $('sens').disabled = false;
+    $('sens').textContent = 'Sens : ' + (sens === 1 ? 'normal' : 'inversé');
   }
   if (s.calFin !== undefined) calMsg = s.calFin ? '✓ calibration réussie' : '✗ échec : faire un tour complet, à plat, lentement';
   renderDir(s);
@@ -323,7 +339,7 @@ function render(s){
 
 // ---------- Direction (boussole + servo) ----------
 // Cap > 0 vers la droite ; braquage > 0 = roues à droite. Affichage "cap en haut" : la rose tourne.
-let ampl = 30, calMsg = '';
+let ampl = 30, trim = 0, sens = 1, calMsg = '';
 const ecart = (a, b) => ((a - b) % 360 + 540) % 360 - 180;     // cible - cap dans [-180, 180[
 (function(){                                                     // graduations de la rose (tous les 30°)
   let g = '';
@@ -373,11 +389,25 @@ $('saveDiam').onclick = () => {
   const v = parseFloat($('diam').value);
   if (v > 0 && v < 3000){ send({cmd:'cfg', diametre:v}); flash($('saveDiam')); } else alert('Diamètre invalide');
 };
-$('saveAmpl').onclick = () => {
-  const v = parseFloat($('ampl').value);
-  if (v >= 1 && v <= 90){ send({cmd:'cfg', amplitude:v}); flash($('saveAmpl')); } else alert('Amplitude invalide (1 à 90°)');
+// Gain et amplitude max : un seul OK (ou Entrée) pour les deux
+$('saveServo').onclick = () => {
+  const g = parseFloat($('gain').value), a = parseFloat($('ampl').value);
+  if (!(g >= 0 && g <= 10)) return alert('Gain invalide (0 à 10)');
+  if (!(a >= 1 && a <= 90)) return alert('Amplitude invalide (1 à 90°)');
+  send({cmd:'cfg', gain:g, amplitude:a}); flash($('saveServo'));
 };
-$('ampl').onkeydown = e => { if (e.key === 'Enter') $('saveAmpl').click(); };
+['gain', 'ampl'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('saveServo').click(); });
+$('saveTrim').onclick = () => {
+  const t = parseFloat($('trim').value);
+  if (!(t >= -45 && t <= 45)) return alert('Trim invalide (−45 à +45°)');
+  send({cmd:'cfg', trim:t}); flash($('saveTrim'));
+};
+$('trim').onkeydown = e => { if (e.key === 'Enter') $('saveTrim').click(); };
+// − / + : pas de 1° à partir de la valeur enregistrée dans la carte, appliqué tout de suite
+const pasTrim = p => send({cmd:'cfg', trim:Math.max(-45, Math.min(45, trim + p))});
+$('trimM').onclick = () => pasTrim(-1);
+$('trimP').onclick = () => pasTrim(1);
+$('sens').onclick = () => send({cmd:'cfg', sens:-sens});
 $('gauche').onclick = () => send({cmd:'dir', v:-1});
 $('droite').onclick = () => send({cmd:'dir', v:1});
 $('calib').onclick = () => {

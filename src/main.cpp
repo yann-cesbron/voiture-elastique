@@ -38,9 +38,12 @@ const uint32_t WS_PERIOD_MS   = 150;           // fréquence d'envoi vers la pag
 #define SERVO_PIN       D7          // GPIO13 - signal du servo de direction
 const float    AMPLITUDE_DEFAUT_DEG = 30.0f;   // débattement max du servo de chaque côté du centre (réglable dans la page)
 const float    AMPLITUDE_MAX_DEG    = 90.0f;
-const float    GAIN_DIRECTION       = 1.5f;    // réactivité : degrés de braquage par degré d'écart de cap
-const float    SERVO_CENTRE_DEG     = 90.0f;   // trim : position "tout droit" du servo (0..180)
-const int8_t   SERVO_SENS           = -1;     // -1 si le servo braque du mauvais côté
+const float    GAIN_DEFAUT          = 1.5f;    // réactivité : degrés de braquage par degré d'écart de cap (réglable dans la page)
+const float    GAIN_MAX             = 10.0f;
+const float    SERVO_CENTRE_DEG     = 90.0f;   // milieu de course du servo ; "tout droit" = milieu + trim
+const float    TRIM_DEFAUT_DEG      = 0.0f;    // réglable dans la page
+const float    TRIM_MAX_DEG         = 45.0f;
+const int8_t   SERVO_SENS_DEFAUT    = -1;      // 1 = normal, -1 = inversé (bouton de la page)
 const int8_t   BOUSSOLE_SENS        = 1;       // -1 si le cap affiché DIMINUE quand la voiture tourne à droite
 const float    PAS_CAP_DEG          = 5.0f;    // correction du cap cible par appui sur Gauche / Droite
 const uint16_t SERVO_US_MIN = 500, SERVO_US_MAX = 2400;   // impulsions du SG90 pour 0° et 180°
@@ -59,17 +62,32 @@ struct Config {
   float    magOff[2];      // calibration boussole : centre X, Y (fer dur)
   float    magEch[2];      // calibration boussole : échelle X, Y (fer doux simplifié)
   uint8_t  calOk;          // 1 = calibration valide enregistrée
+  // --- ajouté en version 4 (réglages du servo) ---
+  int8_t   servoSens;      // 1 = normal, -1 = inversé
+  float    gain;           // degrés de braquage par degré d'écart de cap
+  float    trimDeg;        // décalage de la position "tout droit" du servo
 };
-const uint32_t CFG_MAGIC    = 0xCA5E0003;
-const uint32_t CFG_MAGIC_V2 = 0xCA5E0002;      // version précédente : diamètre + nom repris tels quels
+const uint32_t CFG_MAGIC    = 0xCA5E0004;
+const uint32_t CFG_MAGIC_V3 = 0xCA5E0003;      // version précédente : tout est repris (calibration comprise)
+const uint32_t CFG_MAGIC_V2 = 0xCA5E0002;      // version antérieure : diamètre + nom repris tels quels
 const float    DIAMETRE_DEFAUT_MM = 100.0f;
 Config cfg;
 
 inline float perimetreMm() { return PI * cfg.diametreMm; }
 inline bool  diametreValide(float d) { return d > 0 && d < 3000; }
 inline bool  amplitudeValide(float a) { return a >= 1 && a <= AMPLITUDE_MAX_DEG; }
+inline bool  gainValide(float g) { return g >= 0 && g <= GAIN_MAX; }
+inline bool  trimValide(float t) { return t >= -TRIM_MAX_DEG && t <= TRIM_MAX_DEG; }
+inline bool  sensValide(int s) { return s == 1 || s == -1; }
+
+void initCfgServo() {
+  cfg.servoSens = SERVO_SENS_DEFAUT;
+  cfg.gain = GAIN_DEFAUT;
+  cfg.trimDeg = TRIM_DEFAUT_DEG;
+}
 
 void initCfgDirection() {
+  initCfgServo();
   cfg.amplitudeDeg = AMPLITUDE_DEFAUT_DEG;
   cfg.magOff[0] = cfg.magOff[1] = 0;
   cfg.magEch[0] = cfg.magEch[1] = 1;
@@ -84,8 +102,13 @@ void saveConfig() {
 void loadConfig() {
   EEPROM.begin(sizeof(Config));
   EEPROM.get(0, cfg);
-  if (cfg.magic == CFG_MAGIC_V2 && diametreValide(cfg.diametreMm)) {
-    // Migration v2 -> v3 : on garde diamètre et nom, on ajoute les réglages de direction
+  if (cfg.magic == CFG_MAGIC_V3 && diametreValide(cfg.diametreMm)) {
+    // Migration v3 -> v4 : on garde tout, on ajoute sens, gain et trim du servo
+    cfg.magic = CFG_MAGIC;
+    initCfgServo();
+    saveConfig();
+  } else if (cfg.magic == CFG_MAGIC_V2 && diametreValide(cfg.diametreMm)) {
+    // Migration v2 -> v4 : on garde diamètre et nom, on ajoute les réglages de direction
     cfg.magic = CFG_MAGIC;
     initCfgDirection();
     saveConfig();
@@ -97,6 +120,9 @@ void loadConfig() {
     saveConfig();
   }
   if (!amplitudeValide(cfg.amplitudeDeg)) cfg.amplitudeDeg = AMPLITUDE_DEFAUT_DEG;
+  if (!gainValide(cfg.gain)) cfg.gain = GAIN_DEFAUT;
+  if (!trimValide(cfg.trimDeg)) cfg.trimDeg = TRIM_DEFAUT_DEG;
+  if (!sensValide(cfg.servoSens)) cfg.servoSens = SERVO_SENS_DEFAUT;
   if (cfg.calOk != 1 || !(cfg.magEch[0] > 0.2f && cfg.magEch[0] < 5) || !(cfg.magEch[1] > 0.2f && cfg.magEch[1] < 5)) {
     cfg.magOff[0] = cfg.magOff[1] = 0;
     cfg.magEch[0] = cfg.magEch[1] = 1;
@@ -332,7 +358,7 @@ inline float normalise360(float a) { a = fmodf(a, 360.0f); return a < 0 ? a + 36
 inline float ecartCap(float cible, float cap) { return normalise360(cible - cap + 180.0f) - 180.0f; }
 
 void ecrireServo(float braquage) {
-  float a = constrain(SERVO_CENTRE_DEG + SERVO_SENS * braquage, 0.0f, 180.0f);
+  float a = constrain(SERVO_CENTRE_DEG + cfg.trimDeg + cfg.servoSens * braquage, 0.0f, 180.0f);
   servo.writeMicroseconds(SERVO_US_MIN + (int)(a * (SERVO_US_MAX - SERVO_US_MIN) / 180.0f + 0.5f));
 }
 
@@ -391,7 +417,7 @@ void updateDirection() {
   // Asservissement proportionnel, seulement en DÉCHARGE ; servo centré sinon
   float b = 0;
   if (mode == MODE_DECHARGE && capValide && !calibEnCours)
-    b = constrain(GAIN_DIRECTION * ecartCap(capCibleDeg, capDeg), -cfg.amplitudeDeg, cfg.amplitudeDeg);
+    b = constrain(cfg.gain * ecartCap(capCibleDeg, capDeg), -cfg.amplitudeDeg, cfg.amplitudeDeg);
   braquageDeg = b;
   ecrireServo(b);
 }
@@ -433,6 +459,9 @@ String buildState(bool withCfg) {
     d["perimetre"] = perimetreMm();
     d["nom"] = cfg.nom;
     d["amplitude"] = cfg.amplitudeDeg;
+    d["gain"] = cfg.gain;
+    d["trim"] = cfg.trimDeg;
+    d["sens"] = cfg.servoSens;                                      // 1 normal, -1 inversé
     if (calFin >= 0) { d["calFin"] = calFin; calFin = -1; }         // résultat de calibration (une seule fois)
   }
   String s;
@@ -487,6 +516,18 @@ void handleWsMessage(AsyncWebSocketClient* client, const char* data, size_t len)
     if (d["amplitude"].is<float>()) {
       float v = d["amplitude"];
       if (amplitudeValide(v)) { cfg.amplitudeDeg = v; changed = true; }
+    }
+    if (d["gain"].is<float>()) {
+      float v = d["gain"];
+      if (gainValide(v)) { cfg.gain = v; changed = true; }
+    }
+    if (d["trim"].is<float>()) {
+      float v = d["trim"];
+      if (trimValide(v)) { cfg.trimDeg = v; changed = true; }
+    }
+    if (d["sens"].is<int>()) {
+      int v = d["sens"];
+      if (sensValide(v)) { cfg.servoSens = v; changed = true; }
     }
     if (d["nom"].is<const char*>()) {
       String n = d["nom"].as<String>();

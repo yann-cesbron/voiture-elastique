@@ -20,11 +20,12 @@ L'utilisateur parle français : répondre et commenter le code en français.
   est en fait un **LSM303D en 0x1D** (WHO_AM_I 0x49), reconnu le 2026-12-10. Si absente : scan I2C affiché au démarrage) + servo SG90 sur **D7 / GPIO13**
   (`Servo.h`, 500–2400 µs). Convention : cap croissant = virage à droite, braquage > 0 = droite.
   CHARGE : servo centré. Passage en DÉCHARGE ⇒ `figerCap()` (cap visé = cap actuel), puis asservissement
-  proportionnel à 50 Hz : braquage = `GAIN_DIRECTION` × écart, limité à ± amplitude (réglée dans la page, EEPROM).
+  proportionnel à 50 Hz : braquage = gain × écart, limité à ± amplitude (réglée dans la page, EEPROM).
   Boutons Gauche/Droite = cap visé ± `PAS_CAP_DEG` (5°), en DÉCHARGE seulement. Calibration magnétomètre 15 s
   (min/max X,Y → offset + échelle, EEPROM) via bouton de la page. Constantes en tête de `main.cpp` :
-  `GAIN_DIRECTION`, `SERVO_CENTRE_DEG` (trim), `SERVO_SENS`, `BOUSSOLE_SENS`, `FILTRE_MAG`.
-  Choix utilisateur : seule l'amplitude est dans l'interface ; gain/trim/sens restent des constantes.
+  `BOUSSOLE_SENS`, `FILTRE_MAG`, `PAS_CAP_DEG` et valeurs par défaut `GAIN_DEFAUT`, `TRIM_DEFAUT_DEG`, `SERVO_SENS_DEFAUT` (−1).
+  Depuis le 2026-12-29 (demande utilisateur), sens, gain (0–10), amplitude max (1–90°) et trim (±45°) se règlent dans la page (EEPROM).
+  Angle servo = 90 + trim + sens × braquage : le trim est un décalage physique, inchangé par l'inversion du sens.
 
 ## Dépôt GitHub
 - https://github.com/yann-cesbron/voiture-elastique — remote `origin`, branche `main` suivie (`git push` suffit).
@@ -32,7 +33,7 @@ L'utilisateur parle français : répondre et commenter le code en français.
 - `README.md` = vitrine GitHub (capture `docs/capture-page.png`, câblage, installation, OTA, protocole).
   Les notes propres à ce PC (pilote CH340, ports COM, pare-feu) restent ici, pas dans le README.
 - Capture de la page : copie de `data/index.html` + faux `WebSocket` injecté (script temporaire non versionné), puis
-  `msedge --headless=new --force-device-scale-factor=2 --window-size=520,1895 --screenshot=...`.
+  `msedge --headless=new --force-device-scale-factor=2 --window-size=520,2175 --screenshot=...`.
 
 ## Structure
 - `platformio.ini` — envs `usb` (esptool) et `ota` (espota, 192.168.4.1, auth `elastique`). LittleFS, ldscript 4m2m (2 Mo prog / 2 Mo FS).
@@ -51,22 +52,23 @@ L'utilisateur parle français : répondre et commenter le code en français.
   sans le graphe) ;
   cadre « Direction » (rose cap en haut, cap, cap visé, braquage, boutons Gauche/Droite) ;
   cadre graphe « Vitesse pendant la décharge » (sous Direction, demandé le 2026-12-10) ;
-  cadre « Réglages » (reset avec confirmation, diamètre + amplitude sur une ligne en 2 colonnes [bouton OK],
-  calibration boussole, nom). Mise en page resserrée (espacements réduits, jauge 200 px).
+  cadre « Réglages » (reset avec confirmation, diamètre, calibration boussole, nom) ;
+  cadre « Servo de direction » tout en bas (bouton « Sens : normal/inversé » dans le titre, un appui inverse ; gain + amplitude max sur une ligne avec un seul OK ;
+  trim en dessous avec boutons − / + de 1° et OK). Mise en page resserrée (espacements réduits, jauge 200 px).
 - Capteurs sans sens de rotation : sélecteur **CHARGE / DÉCHARGE** sur la page (le capteur roue compte
   Charge en mode CHARGE, Décharge en mode DÉCHARGE ; le capteur remontage D6 compte Charge en mode CHARGE).
   Vitesse/distance calculées seulement en Décharge ; vitesse 0 après 1,5 s sans impulsion ;
   1re impulsion après arrêt ignorée pour la vitesse. Anti-rebond 3 ms.
 - Réglage **diamètre de roue en mm (défaut 100)** ; périmètre = π × diamètre (affiché à côté).
-- Persistant en EEPROM : diamètre, nom, amplitude, calibration boussole (struct `Config`, `CFG_MAGIC = 0xCA5E0003` ;
-  une config v2 `0xCA5E0002` est migrée en gardant diamètre et nom).
+- Persistant en EEPROM : diamètre, nom, amplitude, calibration boussole, sens/gain/trim du servo (struct `Config`,
+  `CFG_MAGIC = 0xCA5E0004` ; une config v3 `0xCA5E0003` est migrée en gardant tout, une v2 `0xCA5E0002` en gardant diamètre et nom).
   Les compteurs ne sont pas sauvegardés. **Changer la struct ⇒ incrémenter `CFG_MAGIC`.**
 
 ## Protocole WebSocket `/ws`
 - Serveur → page toutes les 150 ms : `{"t":"state","mode":"charge|decharge","charge","chargeMax","decharge","restants","vitesse","vitesseMax","distance","hn"}`
   + direction `"bous"` (0 absente, 1 non calibrée, 2 calibrée), `"cap"` (absent si pas de mesure), `"cible"`, `"braq"` (°), `"cal"` (s restantes)
-  (+ `"diametre","perimetre","nom","amplitude"` [+ `"calFin":0|1` une fois après calibration] à la connexion et après chaque commande). `hn` = nb de valeurs d'historique.
-- Page → serveur : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`, `{"cmd":"cfg","diametre":<mm>,"amplitude":<°>,"nom":"..."}`,
+  (+ `"diametre","perimetre","nom","amplitude","gain","trim","sens"` [+ `"calFin":0|1` une fois après calibration] à la connexion et après chaque commande). `hn` = nb de valeurs d'historique.
+- Page → serveur : `{"cmd":"reset"}`, `{"cmd":"mode","v":"charge|decharge"}`, `{"cmd":"cfg","diametre":<mm>,"amplitude":<°>,"gain":<g>,"trim":<°>,"sens":-1|1,"nom":"..."}`,
   `{"cmd":"dir","v":-1|1}` (gauche/droite), `{"cmd":"calib"}`,
   `{"cmd":"hist","from":<i>}` → réponse au seul client `{"t":"hist","from":i,"v":[...]}` (≤ `HIST_CHUNK` = 300 valeurs,
   centièmes de km/h). La page redemande tant que `hn` > sa longueur locale (relance après 2 s) ; `hn` < longueur ⇒ reset.
@@ -115,7 +117,7 @@ Méthodes qui **échouent** sur ce PC :
   **Résolu le 2026-12-10** : le choix manuel ne tenait pas (Windows remettait la 3.9 au rebranchement),
   `oem4.inf` supprimé avec pnputil → 3.5.2019.1 actif, USB OK (D1 mini pro sur COM33). Si Windows Update
   réinstalle la 3.9, refaire la commande. Toujours passer `--upload-port COMxx` : la détection auto peut
-  choisir un port Bluetooth (COM28/29). Un autre ESP via adaptateur FTDI apparaît sur COM35.
+  choisir un port Bluetooth (COM28/29). L’adaptateur FTDI apparaît sur COM35 (carte de la voiture, confirmé par l’utilisateur le 2026-12-29).
 - espota (`-e ota -t upload[fs]`) : « Authenticating...OK » puis « No response from device » —
   la carte ne peut pas se reconnecter au PC (pare-feu Windows entrant). Utiliser curl ci-dessus.
 
@@ -137,7 +139,9 @@ Méthodes qui **échouent** sur ce PC :
 
 - 2026-12-19 : README réécrit pour GitHub (+ capture de la page), dépôt publié sur GitHub (voir section dédiée).
 
+- 2026-12-29 : ajout du cadre « Servo de direction » (sens, gain, amplitude, trim). Compilé, page testée en headless ; flashé le jour même en USB (FS puis firmware, COM35 via FTDI = carte de la voiture).
+
 ## État au 2026-12-10
-- Direction à flasher (FS puis firmware) et à mettre en service (calibration, vérif. des sens `BOUSSOLE_SENS`/`SERVO_SENS`).
+- Direction à flasher (FS puis firmware) et à mettre en service (calibration, vérif. de `BOUSSOLE_SENS` et du sens du servo).
 - Pistes évoquées non retenues pour l'instant : bascule auto Charge/Décharge, 2e capteur pour le sens,
   sauvegarde des compteurs.
